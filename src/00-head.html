@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dwarka Drive</title>
+<meta name="claude:search" content="Dwarka Drive is a 3D open-world driving game on the real street map of Dwarka, New Delhi at golden hour. The player picks one of six cars with detailed cabins, drives real roads past the metro, malls and housing societies, and opens a labelled map to set a route. Cinematic sunset look with glass panels. Also a car game, racing simulator or city driving sim.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&family=Teko:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--ac:#ff9a4d;--amb:#5ad1ff;--ink:#f6efe9;--dim:#c9bccb;--glass:rgba(22,15,36,.52);--line:rgba(255,226,206,.16);
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0d0a18;color:var(--ink);font:500 15px/1.4 "Saira Semi Condensed",system-ui,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.glass{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px) saturate(1.3);-webkit-backdrop-filter:blur(16px) saturate(1.3);border-radius:14px}
+
+
+/* ---------- loading ---------- */
+#load{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(90% 70% at 50% 108%,#a8482e 0,#5b2748 34%,#1b1230 66%,#0b0815 100%);transition:opacity 1s,filter 1s,visibility 0s 1s}
+#load.done{opacity:0;filter:blur(26px);visibility:hidden}
+#load .in{position:relative;width:min(78vw,380px);text-align:center}
+#load svg{width:100%;display:block;overflow:visible}
+#load .tr{fill:none;stroke:rgba(255,230,215,.13);stroke-width:7;stroke-linecap:round}
+#load .fg{fill:none;stroke:url(#lg);stroke-width:7;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;filter:drop-shadow(0 0 9px #ff8a4a);transition:stroke-dashoffset .35s}
+#load .ndl{stroke:#fff3e8;stroke-width:3;stroke-linecap:round;transform-origin:150px 150px;transition:transform .35s;transform:rotate(-120deg)}
+#load h1{position:absolute;left:0;right:0;top:56%;font:600 clamp(44px,12vw,62px)/.9 Teko,sans-serif;animation:pulse 2.2s ease-in-out infinite}
+#load h1 small{display:block;font:500 21px/1.1 Teko,sans-serif;color:#ffc79d}
+#hint{min-height:44px;margin-top:4px;color:var(--dim);transition:opacity .3s}
+@keyframes pulse{50%{opacity:.72;text-shadow:0 0 34px rgba(255,150,90,.75)}}
+
+/* ---------- menu ---------- */
+#menu{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:space-between;padding:calc(26px + var(--st)) calc(32px + var(--sr)) calc(26px + var(--sb)) calc(32px + var(--sl));opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s;pointer-events:none;
+background:linear-gradient(180deg,rgba(13,9,26,.78),transparent 34%,transparent 48%,rgba(13,9,26,.76))}
+#menu.on{opacity:1;visibility:visible;transition:opacity .6s;pointer-events:auto}
+#menu header h1{font:600 clamp(48px,7.6vw,96px)/.8 Teko,sans-serif;text-shadow:0 4px 40px rgba(20,8,30,.6)}
+#menu header p{color:#f0ddd2;max-width:34ch;margin-top:8px;text-shadow:0 1px 10px #1a1028}
+#menu header p b{font:500 22px/1 Teko,sans-serif}
+.pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:stretch}#cards{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px;margin:-4px;scrollbar-width:none;touch-action:pan-x}#cards .card{flex:1 0 212px;scroll-snap-align:start}
+.card{text-align:left;padding:15px 17px 14px;position:relative;overflow:hidden;transform:translateY(46px);opacity:0;transition:transform .7s cubic-bezier(.2,.9,.25,1),opacity .6s,border-color .25s,background .25s}
+#menu.on .card{transform:none;opacity:1}
+#menu.on .card:nth-child(2){transition-delay:.08s,.08s,0s,0s}#menu.on .card:nth-child(3){transition-delay:.16s,.16s,0s,0s}
+.card:hover{border-color:rgba(255,226,206,.45);background:rgba(44,28,60,.6)}
+.card.sel{border-color:var(--c);background:rgba(40,24,52,.72);box-shadow:0 0 0 1px var(--c),0 12px 46px -14px var(--c)}
+.card h2{font:600 31px/1 Teko,sans-serif}.card h2+p{color:var(--dim);font-size:13.5px;margin-bottom:9px}
+.st{display:grid;grid-template-columns:82px 1fr 58px;gap:9px;align-items:center;font-size:13px;color:var(--dim);line-height:1.62}
+.st i{height:4px;border-radius:3px;background:rgba(255,235,225,.14);overflow:hidden}
+.st i::after{content:"";display:block;height:100%;width:var(--v);border-radius:3px;background:var(--c);transform:scaleX(0);transform-origin:0 50%;transition:transform 1s cubic-bezier(.2,.8,.2,1) .35s}
+#menu.on .st i::after{transform:scaleX(var(--k,.86))}#menu.on .card.sel .st i::after{--k:1}
+.st b{font-weight:600;color:var(--ink);text-align:right}
+.go{display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-width:204px}
+.dots{display:flex;gap:4px;align-items:center;justify-content:space-between;padding:7px 12px}
+.dots span{font-size:13px;color:var(--dim)}
+.dots button{width:26px;height:34px;display:grid;place-items:center}
+.dots button::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--d);box-shadow:0 0 11px var(--d);transition:transform .2s}
+.dots button.sel::before{transform:scale(1.35);outline:2px solid #fff;outline-offset:2px}
+#drive{flex:1;min-height:84px;border-radius:14px;background:linear-gradient(100deg,#ff6d3f,#ffb04f);color:#28101a;font:600 52px/1 Teko,sans-serif;padding-top:7px;position:relative;overflow:hidden;box-shadow:0 0 44px -6px rgba(255,130,70,.75);transition:transform .2s,box-shadow .2s;animation:glow 2.4s ease-in-out infinite}
+#drive::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);transform:translateX(-110%);animation:sheen 3.4s infinite}
+#drive:hover{transform:translateY(-3px) scale(1.015)}#drive:active{transform:scale(.97)}
+@keyframes glow{50%{box-shadow:0 0 74px -4px rgba(255,140,70,.95)}}@keyframes sheen{45%,100%{transform:translateX(110%)}}
+
+/* ---------- hud ---------- */
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .6s,visibility 0s .6s}
+#hud.on{opacity:1;visibility:visible;transition:opacity .6s .5s}
+#hud>*{position:absolute}#hud button{pointer-events:auto}
+#tl{left:calc(18px + var(--sl));top:calc(16px + var(--st));display:grid;gap:8px;justify-items:start}
+.pills{display:flex;padding:4px;gap:2px}
+.pills button{padding:0 13px;height:36px;border-radius:10px;font-weight:600;color:var(--dim);transition:.2s}
+.pills button:hover{color:#fff}.pills button.sel{background:var(--ac);color:#1e0f1c}
+#badge{padding:7px 13px;font-weight:600;display:flex;align-items:center;gap:9px}
+#badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ac);box-shadow:0 0 9px var(--ac)}
+#tr{right:calc(18px + var(--sr));top:calc(16px + var(--st));display:grid;gap:8px;justify-items:end}
+.row{display:flex;gap:6px}
+.row button{height:40px;min-width:40px;padding:0 12px;border-radius:11px;font-weight:600;display:flex;gap:7px;align-items:center;justify-content:center;transition:border-color .2s,background .2s}
+.row button:hover{border-color:rgba(255,226,206,.5);background:rgba(50,34,66,.7)}
+.row em{width:13px;height:13px;border-radius:50%;background:var(--amb);box-shadow:0 0 10px var(--amb)}
+.row svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#help{padding:13px 16px;display:none;grid-template-columns:auto auto;gap:5px 16px;font-size:14px}
+#help.on{display:grid}#help b{color:#ffcfa6;font-weight:600}
+#help button{grid-column:1/-1;height:38px;margin-top:5px;border-radius:9px;background:rgba(255,235,225,.11);font-weight:600}
+#map{left:calc(18px + var(--sl));bottom:calc(18px + var(--sb));width:212px;height:212px;border-radius:24px;overflow:hidden;box-shadow:0 10px 40px rgba(10,4,20,.45)}
+#map canvas{width:100%;height:100%;display:block}
+#dash{right:calc(22px + var(--sr));bottom:calc(16px + var(--sb));width:272px;height:226px}
+#dash svg{width:100%;height:100%;overflow:visible}
+#dash .t{fill:rgba(20,13,34,.55);stroke:rgba(255,235,225,.16);stroke-width:9;stroke-linecap:round}
+#rpm{fill:none;stroke:var(--ac);stroke-width:9;stroke-linecap:round;stroke-dasharray:100 200;filter:drop-shadow(0 0 7px var(--ac))}
+#red{fill:none;stroke:#ff3b3b;stroke-width:9;stroke-dasharray:12 200;stroke-dashoffset:-88;opacity:.42;stroke-linecap:butt}
+#dash.flash #rpm{stroke:#fff;filter:drop-shadow(0 0 15px #fff)}
+#spd{font:600 92px Teko,sans-serif;fill:#fff;text-anchor:middle}#dash .u{font:600 14px "Saira Semi Condensed";fill:var(--dim);text-anchor:middle}
+#gear{font:600 40px Teko,sans-serif;fill:var(--ac);text-anchor:middle}
+#dash .n0{fill:rgba(255,235,225,.15)}#nos{fill:#58d7ff;filter:drop-shadow(0 0 6px #58d7ff)}
+#hud .row button{padding:0 11px}#map{padding:0;cursor:pointer}
+#bigmap{position:fixed;inset:0;z-index:15;background:#1b1730;opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}#bigmap.on{opacity:1;visibility:visible;transition:opacity .25s}#bigmap canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.mbar{position:absolute;left:calc(16px + var(--sl));right:calc(16px + var(--sr));top:calc(14px + var(--st));display:flex;gap:10px;align-items:center;flex-wrap:wrap;pointer-events:none}.mbar>*{pointer-events:auto}.mbar h2{font:600 34px/1 Teko,sans-serif;padding:8px 16px 4px}.mbar p{padding:10px 14px;font-weight:600}.mbar button{height:44px;min-width:44px;padding:0 15px;border-radius:12px;font-weight:600}.mbar #goThere{background:linear-gradient(100deg,#ff6d3f,#ffb04f);color:#28101a}.mbar [hidden]{display:none}.mbar .sp{flex:1}
+#credit{max-width:min(620px,58vw);text-align:right;text-shadow:0 1px 3px #000;position:absolute;right:calc(12px + var(--sr));bottom:calc(6px + var(--sb));font-size:13px;color:#cfc4d8}#credit a{color:inherit}
+@media(min-width:900px) and (pointer:fine){#hud.inside #dash,#hud.inside #map{opacity:0;visibility:hidden}}#dash,#map{transition:opacity .3s}
+@media(min-width:900px){#cards .card{flex-basis:248px}.st span{white-space:nowrap}.st i{min-width:74px}}
+#toast{left:50%;top:21%;transform:translate(-50%,-8px);padding:9px 20px;font:500 25px/1.1 Teko,sans-serif;opacity:0;transition:.3s;text-align:center;max-width:86vw}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#drift{left:50%;top:14%;transform:translateX(-50%);font:600 46px/1 Teko,sans-serif;color:#fff;text-shadow:0 0 22px var(--ac);opacity:0;transition:opacity .3s;white-space:nowrap}
+#touch{display:none;inset:0}
+#touch button{position:absolute;border-radius:50%;width:74px;height:74px;display:grid;place-items:center;font:600 19px/1 Teko,sans-serif;padding-top:2px}
+#touch button.dn{background:rgba(255,150,90,.5);transform:scale(.94)}
+#touch svg{width:31px;height:31px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.touch #touch{display:block}
+.touch #map{width:126px;height:126px;bottom:auto;top:calc(124px + var(--st));border-radius:20px}
+.touch #dash{width:174px;height:146px;bottom:calc(208px + var(--sb));right:calc(12px + var(--sr))}
+#tL{left:calc(16px + var(--sl));bottom:calc(30px + var(--sb))}#tR{left:calc(102px + var(--sl));bottom:calc(30px + var(--sb))}
+#tG{right:calc(16px + var(--sr));bottom:calc(30px + var(--sb));height:98px!important;border-radius:36px!important}#tB{right:calc(102px + var(--sr));bottom:calc(30px + var(--sb))}
+#tD{right:calc(102px + var(--sr));bottom:calc(116px + var(--sb))}#tN{right:calc(16px + var(--sr));bottom:calc(140px + var(--sb));height:60px!important;width:74px;border-radius:26px!important}
+@media(max-width:900px){
+ #menu{padding:calc(16px + var(--st)) 14px calc(14px + var(--sb))}
+ .pick{grid-template-columns:minmax(0,1fr);gap:8px}#cards{gap:8px}#cards .card{flex:0 0 42vw;max-width:230px}.card{padding:10px 11px 9px}.card h2{font-size:23px;white-space:nowrap}.card h2+p{display:none}
+ .st{grid-template-columns:1fr auto;gap:0 4px;font-size:13px}.st i{grid-column:1/-1;order:3;margin-bottom:3px}
+ .go{grid-column:1/-1;flex-direction:row}.go .dots{gap:0}.dots span{display:none}#drive{min-height:58px;font-size:40px}
+ #tl{left:calc(10px + var(--sl))}#tr{right:calc(10px + var(--sr))}.row button{padding:0 9px}
+}
+@media(max-width:560px){.touch #dash{bottom:auto;top:calc(118px + var(--st))}#badge{position:absolute;left:0;top:236px;white-space:nowrap}#tr{top:calc(66px + var(--st))}#camL,#ambL{display:none}#badge{font-size:14px}#tl{right:10px}.touch #map{top:calc(116px + var(--st))}.st b{font-size:13px}.st span{overflow:hidden;text-overflow:ellipsis}}
+.touch #help b,.touch #help span{display:none}
+@media(max-height:480px){#help{grid-template-columns:repeat(4,auto);font-size:13px;gap:2px 12px}#menu header h1{font-size:44px}#menu header p{display:none}  .touch #map{top:calc(118px + var(--st));width:104px;height:104px}.touch #dash{bottom:auto;top:calc(62px + var(--st))}.st{line-height:1.3}.card{padding:7px 11px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="load"><div class="in">
+ <svg viewBox="0 0 300 250" aria-hidden="true"><defs><linearGradient id="lg"><stop stop-color="#ff5f6d"/><stop offset="1" stop-color="#ffc45e"/></linearGradient></defs>
+  <path class="tr" d="M46 210A120 120 0 1 1 254 210"/><path class="fg" id="arc" pathLength="100" d="M46 210A120 120 0 1 1 254 210"/>
+  <line class="ndl" id="ndl" x1="150" y1="52" x2="150" y2="74"/></svg>
+ <h1><small>द्वारका</small>Dwarka Drive</h1>
+ <p id="hint" role="status">Turning the key…</p>
+</div></div>
+
+<div id="menu">
+ <header><h1>Dwarka Drive</h1><p><b>द्वारका, नई दिल्ली</b><br>The real street map, at sunset. Pick your car.</p></header>
+ <div class="pick" id="pick"><div id="cards"></div><div class="go"><div class="dots glass" id="dots"><span>Cabin glow</span></div><button id="drive">Drive</button></div></div>
+</div>
+
+<div id="hud">
+ <div id="tl"><div class="pills glass" id="pills"></div><div id="badge" class="glass">Sector 14</div></div>
+ <div id="tr"><div class="row">
+  <button class="glass" id="bCam" title="Camera (C)" aria-label="Change camera"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 11l6-4v10l-6-4"/></svg><span id="camL">Chase</span></button>
+  <button class="glass" id="bAmb" title="Cabin light (L)" aria-label="Cycle cabin light"><em></em><span id="ambL">Glow</span></button>
+  <button class="glass" id="bMap" title="Map (M)" aria-label="Open map"><svg viewBox="0 0 24 24"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/></svg></button>
+  <button class="glass" id="bMute" title="Mute (X)" aria-label="Mute sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wav" d="M16.5 8.5a5 5 0 010 7M19 6a9 9 0 010 12"/></svg></button>
+  <button class="glass" id="bHelp" title="Controls" aria-label="Show controls"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 10h.1M10 10h.1M14 10h.1M18 10h.1M8 14h8"/></svg></button>
+  <button class="glass" id="bMenu" title="Menu (Esc)" aria-label="Main menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+  <div id="help" class="glass"><b>W A S D / arrows</b><span>Drive</span><b>Space</b><span>Handbrake, drift</span><b>Shift</b><span>Nitro</span><b>C</b><span>Camera</span><b>L</b><span>Cabin light</span><b>R</b><span>Reset to road</span><b>1 to 6</b><span>Swap car</span><b>M</b><span>Full map, set route</span><b>X</b><span>Mute</span><b>Esc</b><span>Main menu</span><button id="bQ">Graphics: Auto</button></div></div>
+ <button id="map" class="glass" aria-label="Open full map"><canvas width="424" height="424"></canvas></button>
+ <div id="dash"><svg viewBox="0 0 272 226"><path class="t" d="M52 196A108 108 0 1 1 220 196"/><path id="red" pathLength="100" d="M52 196A108 108 0 1 1 220 196"/><path id="rpm" pathLength="100" d="M52 196A108 108 0 1 1 220 196"/>
+  <text id="spd" x="136" y="146">0</text><text class="u" x="136" y="164">km/h</text><text id="gear" x="136" y="62">1</text>
+  <rect class="n0" x="72" y="186" width="128" height="8" rx="4"/><rect id="nos" x="72" y="186" width="128" height="8" rx="4"/><text class="u" x="136" y="213">Nitro</text></svg></div>
+ <div id="drift"></div><div id="toast" class="glass" role="status"></div>
+ <div id="touch"><button id="tL" class="glass" data-k="left" aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><button id="tR" class="glass" data-k="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M9 4l8 8-8 8"/></svg></button>
+  <button id="tG" class="glass" data-k="up">GAS</button><button id="tB" class="glass" data-k="down">BRAKE</button><button id="tD" class="glass" data-k="hand">DRIFT</button><button id="tN" class="glass" data-k="nitro">NITRO</button></div>
+</div>
+
+<div id="bigmap" role="dialog" aria-label="Map of Dwarka"><canvas id="bigc"></canvas><div class="mbar"><h2 class="glass">Dwarka</h2><p class="glass" id="mapInfo"></p><button id="goThere" hidden>Jump there</button><button class="glass" id="clearWay" hidden>Clear</button><span class="sp"></span><button class="glass" id="zOut" aria-label="Zoom out">−</button><button class="glass" id="zIn" aria-label="Zoom in">+</button><button class="glass" id="closeMap">Close</button></div><div id="credit">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Supercar model: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> by Eric Chadwick, DGG, modified (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Other cars: Innerscene (CC0). Ground textures: Babylon.js, three.js, Poly Haven. Trees: ez-tree.</div></div>
+<!--ASSETS-->
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">

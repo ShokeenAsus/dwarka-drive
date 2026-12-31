@@ -1,0 +1,82 @@
+/* =====================================================================
+   4. PHYSICS: two-axle tyre model, 7-speed box, 4-corner suspension
+   lateral axis points LEFT; positive steer / yaw rate = left turn
+   ===================================================================== */
+const G = 9.81;
+const S = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, y: 0, vy: 0, p: 0, pv: 0, q: 0, qv: 0, wh: [0, 0, 0, 0], steer: 0, thr: 0, brk: 0, hand: 0, gear: 1, rpm: 900, shiftT: 0, cool: 0, nos: 1, boost: false, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0, contact: 1, surf: 0, wrot: 0, wrotR: 0, load: 0 };
+const events = [];     // 'up' | 'down' | 'lift' | {hit}
+const interp = (t, x) => { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x < t[i][0]) return lerp(t[i - 1][1], t[i][1], (x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])); return t.at(-1)[1] * max(0, 1 - (x - t.at(-1)[0]) / 400); };
+function place(x, z, yaw) { ground(x, z); Object.assign(S, { x, z, yaw, vx: 0, vz: 0, r: 0, y: surf.h + .05, vy: 0, p: 0, pv: 0, q: 0, qv: 0, gear: 1, rpm: 900, steer: 0, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0 }); S.wh.fill(surf.h); }
+
+function physics(car, inp, dt) {
+  const P = car.d.ph, L = P.a + P.b, W = P.m * G, sn = sin(S.yaw), cs = cos(S.yaw);
+  let u = S.vx * sn + S.vz * cs, v = S.vx * cs - S.vz * sn; const au = abs(u), spd = hypot(u, v);
+  // driver inputs, reverse logic
+  let thr = inp.up, brk = inp.down;
+  if (S.gear > 0 && brk > .1 && u < .7 && thr < .1) S.gear = -1; if (S.gear < 0 && thr > .1 && u > -.7) S.gear = 1; if (S.gear < 0) [thr, brk] = [brk, thr];
+  if (S.thr > .55 && thr < .1 && S.rpm > P.red * .58 && S.gear > 0) events.push('lift');
+  S.thr = damp(S.thr, thr, thr > S.thr ? 9 : 16, dt); S.brk = damp(S.brk, brk, 14, dt); S.hand = damp(S.hand, inp.hand, 18, dt);
+  // speed-sensitive steering: never asks for much more than the front tyres can give
+  const beta = u > 4 ? atan2(v, u) : 0, muF = P.mu * [1, .9, .6][S.surf], lim = min(P.steer, atan2(L * muF * G * (1 + spd * spd * .6 * P.cl / W), max(u * u, 1)) + .085 + .16 * S.hand);
+  const tgt = clamp(inp.steer * lim + beta * .78 * smooth(.03, .22, abs(beta)), -P.steer, P.steer); S.steer += clamp(tgt - S.steer, -2.9 * dt, 2.9 * dt) * (1 - .25 * smooth(20, 90, au)) ;
+  // axle loads: static + longitudinal transfer + downforce
+  const q = .6 * u * u, tr = P.m * S.ax * P.h / L, df = q * P.cl, Ff = max(W * P.b / L - tr + df * .42, W * .06) * S.contact, Fr = max(W * P.a / L + tr + df * .58, W * .06) * S.contact;
+  const slipMu = [1, .92, .6][S.surf], mu = P.mu * slipMu;
+  // drivetrain
+  const ratio = (S.gear < 0 ? 3.4 : P.gears[S.gear - 1]) * P.fin; S.shiftT = max(0, S.shiftT - dt); S.cool = max(0, S.cool - dt);
+  const wheelRpm = au / car.d.r * ratio * 9.549 * (1 + S.spin), launch = P.idle + S.thr * P.red * .36; let rpmT = max(P.idle, wheelRpm, S.gear === 1 || S.gear < 0 ? launch : 0);
+  if (S.shiftT > 0) rpmT = min(rpmT, S.rpm); S.rpm = damp(S.rpm, min(rpmT, P.red * 1.02), S.shiftT > 0 ? 13 : 24, dt); S.rpm += S.rpm > P.red * .995 ? -rnd() * 160 : 0;
+  if (S.shiftT <= 0 && S.gear > 0 && S.cool <= 0 && S.contact > .3) {
+    const f = wheelRpm / P.red; if (S.gear < 7 && f > (S.thr > .3 ? .6 + .365 * S.thr : .46)) { S.gear++; S.shiftT = P.shift; S.cool = P.shift + .25; events.push('up'); }
+    else if (S.gear > 1 && f * P.gears[S.gear - 2] / P.gears[S.gear - 1] < (S.brk > .3 ? .66 : .36 + .42 * S.thr)) { S.gear--; S.shiftT = P.shift * .7; S.cool = .22; events.push('down'); }
+  }
+  const pull = S.shiftT > 0 ? .06 : 1; let F = S.thr * interp(P.tq, S.rpm) * ratio * .88 / car.d.r * pull; if (S.gear < 0) F *= u < -13 ? 0 : -.6;
+  F -= (1 - S.thr) * .085 * W * clamp(S.rpm / P.red) * clamp(u / 3, -1, 1) * (S.gear > 0 && S.gear < 5 ? 1 : .6);
+  S.load = damp(S.load, S.thr * pull, 14, dt);
+  // brakes with ABS, handbrake locks the rear
+  const B = P.brake * S.brk, stop = c => -c * clamp(u / .6, -1, 1); let xf = F * P.front, xr = F * (1 - P.front); xf += stop(min(B * .6, mu * Ff * .93)); xr += stop(min(B * .4, mu * Fr * .86));
+  // traction control: backs off as the tail steps out, leaves room for power slides
+  const wantR = abs(F * (1 - P.front)), capR = mu * Fr * (P.front ? .86 : .9) * (1 - .3 * smooth(.16, .5, abs(S.slipR))), capF = mu * Ff * .92; S.spin = damp(S.spin, clamp((wantR / capR - 1) * .3, 0, .42) * (S.gear > 0 ? 1 : 0), 9, dt);
+  xf = clamp(xf, -mu * Ff * .95, capF); xr = clamp(xr, -mu * Fr * .95, capR); const lock = S.hand * clamp(u / 1.5, -1, 1); xr = lerp(xr, -mu * Fr * .5 * lock + F * .25 * (1 - P.front), S.hand);
+  // lateral: Pacejka-style curve inside the friction ellipse
+  const den = max(au, 3.2), af = atan2(v + P.a * S.r, den) - S.steer * (u < -1 ? -1 : 1), ar = atan2(v - P.b * S.r, den); S.slipF = af; S.slipR = ar;
+  const ell = (x, N) => sqrt(max(.16, 1 - (x / (mu * N + 1)) ** 2)), mf = a => sin(1.42 * Math.atan(9.5 * a)); const yf = -mu * Ff * mf(af) * ell(xf, Ff), yr = -mu * Fr * 1.06 * mf(ar) * ell(xr, Fr) * (1 - .56 * S.hand);
+  // nitro is direct thrust
+  S.boost = inp.nitro > .5 && S.nos > .02 && S.gear > 0 && thr > .1; if (S.boost) { S.nos = max(0, S.nos - dt * .2); } else S.nos = min(1, S.nos + dt * (.035 + (abs(ar) > .14 && spd > 8 ? .1 : 0)));
+  const drag = q * P.cd * sgn(u) + W * (S.surf === 2 ? .05 : .02) * clamp(u / 1.0, -1, 1), cd = cos(S.steer), sd = sin(S.steer);
+  const ax = (xf * cd - yf * sd + xr - drag + (S.boost ? P.nos * S.contact : 0)) / P.m, ay = (yf * cd + xf * sd + yr) / P.m;
+  S.r += ((P.a * (yf * cd + xf * sd) - P.b * yr) / P.Iz) * dt; S.r -= S.r * dt * (.55 + 1.5 * smooth(5, 0, spd) + (abs(beta) > .7 ? 1.7 : 0)); if (spd < .5 && S.thr < .05) S.r *= 1 - 8 * dt;
+  S.vx += (ax * sn + ay * cs) * dt; S.vz += (ax * cs - ay * sn) * dt; if (spd < .35 && S.thr < .05) { S.vx *= 1 - 7 * dt; S.vz *= 1 - 7 * dt; }
+  S.ax = damp(S.ax, ax, 11, dt); S.ay = damp(S.ay, ay, 11, dt); S.yaw += S.r * dt; S.x += S.vx * dt; S.z += S.vz * dt; S.u = u; S.v = v;
+  S.wrot += u / car.d.r * dt; S.wrotR += (S.hand > .6 ? 0 : u * (1 + S.spin * 1.4) + (au < 6 ? S.spin * 22 : 0)) / car.d.r * dt;
+  // suspension: spring-damper at each corner drives heave, pitch and roll
+  let sf = 0, sp = 0, sq = 0, on = 0, st = 0; car.wheels.forEach((w, i) => {
+    ground(S.x + sn * w.z + cs * w.x, S.z + cs * w.z - sn * w.x); st += surf.t; const h = S.y + w.z * S.p + w.x * S.q, o = S.wh[i]; let n = damp(o, surf.h, 45, dt); const wv = clamp((n - o) / dt, -4, 9); S.wh[i] = n;
+    const f = clamp(W / 4 + P.k * (n - h) + P.c * (wv - S.vy - w.z * S.pv - w.x * S.qv), 0, W * 2.2); if (h - n < .16) on++; const ff = h - n > .2 ? 0 : f; sf += ff; sp += ff * w.z; sq += ff * w.x; });
+  S.contact = damp(S.contact, on / 4, 22, dt); S.surf = st > 5 ? 2 : st > 2 ? 1 : 0;
+  S.vy += (sf / P.m - G) * dt; S.pv += (sp + P.m * S.ax * P.h * P.cp * S.contact) / (P.Iz * .85) * dt; S.qv += (sq + P.m * S.ay * P.h * P.cr * S.contact) / (P.m * .62) * dt;
+  if (S.contact < .2) { S.pv *= 1 - .6 * dt; S.qv *= 1 - dt; } S.y += S.vy * dt; S.p = clamp(S.p + S.pv * dt, -.5, .5); S.q = clamp(S.q + S.qv * dt, -.35, .35);
+  const lo = (S.wh[0] + S.wh[1] + S.wh[2] + S.wh[3]) / 4 - .11; if (S.y < lo) { S.y = lo; if (S.vy < -2) events.push({ hit: -S.vy * .5, land: 1 }); S.vy = max(S.vy, 0); }
+  collide(car, P);
+}
+function impulse(nx, nz, px, pz, depth, m, Iz, other) { // contact normal points away from the obstacle
+  S.x += nx * depth; S.z += nz * depth; const rx = px - S.x, rz = pz - S.z, vx = S.vx + S.r * rz - (other?.vx || 0), vz = S.vz - S.r * rx - (other?.vz || 0), vn = vx * nx + vz * nz; if (vn > 0) return 0;
+  const k = rz * nx - rx * nz, j = -1.28 * vn / (1 / m + k * k / Iz + (other ? 1 / other.m : 0)), tx = -nz, tz = nx, vt = vx * tx + vz * tz, jt = clamp(-vt * m * .25, -j * .32, j * .32);
+  S.vx += (nx * j + tx * jt) / m; S.vz += (nz * j + tz * jt) / m; S.r += clamp((k * j + (rz * tx - rx * tz) * jt) / Iz, -3.2, 3.2); if (other) { other.vx -= nx * j / other.m; other.vz -= nz * j / other.m; } return -vn;
+}
+const _bn = [0, 0];
+const hitCircles = car => { const l = car.d.L; return [l * .62, 0, -l * .62]; };
+function collide(car, P) {
+  const R = .98; for (const o of hitCircles(car)) {
+    const cx = S.x + sin(S.yaw) * o, cz = S.z + cos(S.yaw) * o; near(cx, cz, k => {
+      if (S.y > k.h || k.dead) return; let dx, dz, d, r = R; if (k.cx !== undefined) { dx = cx - k.cx; dz = cz - k.cz; r += k.r; } else { boxNear(k, cx, cz, _bn); dx = cx - _bn[0]; dz = cz - _bn[1]; }
+      d = hypot(dx, dz); if (d >= r) return; if (d < 1e-4) { dx = cx - (k.x0 + k.x1) / 2; dz = cz - (k.z0 + k.z1) / 2; d = hypot(dx, dz) || 1; }
+      const nx = dx / d, nz = dz / d, sp = hypot(S.vx, S.vz); if (k.lamp !== undefined && sp > 6) { const l = lampPos[k.lamp]; if (!l.fall) { l.fall = .02; l.fx = S.vx / sp; l.fz = S.vz / sp; k.dead = l; S.vx *= .86; S.vz *= .86; events.push({ hit: sp * .45, x: k.cx, z: k.cz, lamp: 1 }); fallen.push({ l, k }); } return; }
+      const e = impulse(nx, nz, cx - nx * R, cz - nz * R, r - d, P.m, P.Iz); if (e > 1.2) events.push({ hit: e, x: cx - nx * R, z: cz - nz * R }); });
+  }
+}
+const fallen = [];
+function updateFallen(dt) { for (let i = fallen.length - 1; i >= 0; i--) { const f = fallen[i], l = f.l; if (l.fall < 1.47) { l.w = (l.w || 2.2) + 7 * sin(l.fall) * dt + 1.2 * dt; l.fall = min(1.48, l.fall + l.w * dt); setLamp(l); } else { f.t = (f.t || 0) + dt; if (f.t > 40 && hypot(l.x - S.x, l.z - S.z) > 120) { l.fall = 0; l.w = 0; f.k.dead = null; setLamp(l); fallen.splice(i, 1); } } } }
+/* snap to the nearest real lane, facing the legal way */
+function laneAt(x, z, yaw, big = false) { let b = null, bd = 1e9; for (const e of edges) { if (e.link || e.round || e.len < 40 || (big && e.c > 3)) continue; const [d, s0] = nearestOn(e.path, x, z); if (d < bd) { const s = clamp(s0, min(e.t0 + 8, e.len / 2), max(e.len - e.t1 - 12, e.len / 2)), a = e.path.at(s, {}), f = e.one || sin(yaw) * a.dx + cos(yaw) * a.dz >= 0 ? 1 : -1, o = e.one ? e.hw - .55 - 1.75 - (e.lanes > 2 ? 3.5 : 0) : 1.75; bd = d; b = { x: a.x + a.dz * f * o, z: a.z - a.dx * f * o, yaw: atan2(a.dx * f, a.dz * f), e, s }; } } return b; }
+function resetToRoad() { const b = laneAt(S.x, S.z, S.yaw); place(b.x, b.z, b.yaw); }

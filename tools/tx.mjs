@@ -1,0 +1,2 @@
+import {NodeIO} from '@gltf-transform/core';import {ALL_EXTENSIONS} from '@gltf-transform/extensions';import fs from 'fs';
+const d=await new NodeIO().registerExtensions(ALL_EXTENSIONS).read('../assets/CarConcept.glb');let i=0;for(const t of d.getRoot().listTextures()){fs.writeFileSync('/tmp/cc_'+(i++)+'.'+t.getMimeType().split('/')[1],t.getImage());console.log(i-1,t.getName(),t.getSize(),t.getMimeType(),t.listParents().filter(p=>p.propertyType=='Material').map(m=>m.getName()).join())}

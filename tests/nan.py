@@ -1,0 +1,4 @@
+from shot import *
+JS="""([bad])=>{const g=__game;if(g.mode!=='drive')g.startDrive();for(let i=0;i<150;i++)g.tick(1/60);if(bad)g.car.cones.forEach(c=>{c.material.fragmentShader='varying float d;uniform float k;void main(){float z=d*0.;gl_FragColor=vec4(vec3(z/z),1.);}';c.material.needsUpdate=true});const c=document.createElement('canvas');c.width=160;c.height=90;const x=c.getContext('2d',{willReadFrequently:true});const o=[];for(let f=0;f<4;f++){g.tick(1/60);g.draw();x.drawImage(g.renderer.domElement,0,0,160,90);const d=x.getImageData(0,0,160,90).data;let s=0,b=0;for(let i=0;i<d.length;i+=4){const l=d[i]*.3+d[i+1]*.6+d[i+2]*.1;s+=l;if(l<3)b++}o.push((s/14400).toFixed(1)+'/black%'+(b/144).toFixed(1))}return o.join(' ')}"""
+with sync_playwright() as p:
+    b,pg,errs=open_game(p,640,360); print('normal',pg.evaluate(JS,[False])); print('NaN injected',pg.evaluate(JS,[True])); print('\n'.join(errs[:6])); b.close()
