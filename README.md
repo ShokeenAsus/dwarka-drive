@@ -1,6 +1,6 @@
 # Dwarka Drive
 
-A 3D open-world driving game on the real street map of Dwarka, New Delhi, at sunset. Built with Three.js and shipped as one HTML file.
+A 3D open-world driving game on the real map of Dwarka, New Delhi: true building outlines, named schools, societies and shops, service lanes and driveable flyovers, at any hour and in any weather. Built with Three.js and shipped as one HTML file.
 
 ## Play
 
@@ -12,7 +12,11 @@ Open `index.html` in a desktop or mobile browser. It needs internet for Three.js
 | Space | Drift |
 | C | Change camera |
 | L | Cabin light colour |
-| M | Full map and routes |
+| M | Full map, search and routes |
+| T | Time of day |
+| Y | Clear, rain, fog |
+| G | Garage |
+| H | Horn |
 | 1 to 6 | Swap car |
 | X | Mute |
 
@@ -26,14 +30,15 @@ python build.py
 
 This joins `src/` and `assets/` into `index.html`.
 
-- `src/`: page, map data, world, cars, physics, traffic, main loop
-- `assets/`: textures and packed 3D models
-- `map/`, `tools/`: source map data and the scripts that prepared it (reference only, their paths need editing)
+- `src/`: page, world, cars, physics, traffic and sound, weather and garage, main loop
+- `assets/`: textures, packed 3D models and the packed map
+- `map/`: the OpenStreetMap extract and the scripts that turn it into `assets/map.json.gz` (reference only, their paths need editing)
+- `tools/`: scripts that prepared the car and tree models (reference only)
 - `tests/`: Playwright checks (reference only, their paths need editing)
 
 ## Known limits
 
-The ground is flat, so flyovers and UER-II are not raised. Building heights and fronts are estimates.
+Building outlines, names and roads come from OpenStreetMap. Most building heights, all building fronts, ramp slopes and flyover heights are estimates. Places that are not named in OpenStreetMap have no name here.
 
 ## Credits
 

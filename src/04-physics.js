@@ -6,7 +6,7 @@ const G = 9.81;
 const S = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, y: 0, vy: 0, p: 0, pv: 0, q: 0, qv: 0, wh: [0, 0, 0, 0], steer: 0, thr: 0, brk: 0, hand: 0, gear: 1, rpm: 900, shiftT: 0, cool: 0, nos: 1, boost: false, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0, contact: 1, surf: 0, wrot: 0, wrotR: 0, load: 0 };
 const events = [];     // 'up' | 'down' | 'lift' | {hit}
 const interp = (t, x) => { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x < t[i][0]) return lerp(t[i - 1][1], t[i][1], (x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])); return t.at(-1)[1] * max(0, 1 - (x - t.at(-1)[0]) / 400); };
-function place(x, z, yaw) { ground(x, z); Object.assign(S, { x, z, yaw, vx: 0, vz: 0, r: 0, y: surf.h + .05, vy: 0, p: 0, pv: 0, q: 0, qv: 0, gear: 1, rpm: 900, steer: 0, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0 }); S.wh.fill(surf.h); }
+function place(x, z, yaw, y = 0) { ground(x, z, y + .4); Object.assign(S, { x, z, yaw, vx: 0, vz: 0, r: 0, y: surf.h + .05, vy: 0, p: 0, pv: 0, q: 0, qv: 0, gear: 1, rpm: 900, steer: 0, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0 }); S.wh.fill(surf.h); S.deck = surf.deck; lampT = 0; }
 
 function physics(car, inp, dt) {
   const P = car.d.ph, L = P.a + P.b, W = P.m * G, sn = sin(S.yaw), cs = cos(S.yaw);
@@ -21,7 +21,7 @@ function physics(car, inp, dt) {
   const tgt = clamp(inp.steer * lim + beta * .78 * smooth(.03, .22, abs(beta)), -P.steer, P.steer); S.steer += clamp(tgt - S.steer, -2.9 * dt, 2.9 * dt) * (1 - .25 * smooth(20, 90, au)) ;
   // axle loads: static + longitudinal transfer + downforce
   const q = .6 * u * u, tr = P.m * S.ax * P.h / L, df = q * P.cl, Ff = max(W * P.b / L - tr + df * .42, W * .06) * S.contact, Fr = max(W * P.a / L + tr + df * .58, W * .06) * S.contact;
-  const slipMu = [1, .92, .6][S.surf], mu = P.mu * slipMu;
+  const slipMu = [1, .92, .6][S.surf], mu = P.mu * slipMu * (S.surf < 2 ? WX.grip : 1);
   // drivetrain
   const ratio = (S.gear < 0 ? 3.4 : P.gears[S.gear - 1]) * P.fin; S.shiftT = max(0, S.shiftT - dt); S.cool = max(0, S.cool - dt);
   const wheelRpm = au / car.d.r * ratio * 9.549 * (1 + S.spin), launch = P.idle + S.thr * P.red * .36; let rpmT = max(P.idle, wheelRpm, S.gear === 1 || S.gear < 0 ? launch : 0);
@@ -57,7 +57,7 @@ function physics(car, inp, dt) {
   S.vy += (sf / P.m - G) * dt; S.pv += (sp + P.m * S.ax * P.h * P.cp * S.contact) / (P.Iz * .85) * dt; S.qv += (sq + P.m * S.ay * P.h * P.cr * S.contact) / (P.m * .62) * dt;
   if (S.contact < .2) { S.pv *= 1 - .6 * dt; S.qv *= 1 - dt; } S.y += S.vy * dt; S.p = clamp(S.p + S.pv * dt, -.5, .5); S.q = clamp(S.q + S.qv * dt, -.35, .35);
   const lo = (S.wh[0] + S.wh[1] + S.wh[2] + S.wh[3]) / 4 - .11; if (S.y < lo) { S.y = lo; if (S.vy < -2) events.push({ hit: -S.vy * .5, land: 1 }); S.vy = max(S.vy, 0); }
-  collide(car, P);
+  S.deck = surf.deck; { ground(S.x, S.z, S.y); S.deck = surf.deck; } collide(car, P);
 }
 function impulse(nx, nz, px, pz, depth, m, Iz, other) { // contact normal points away from the obstacle
   S.x += nx * depth; S.z += nz * depth; const rx = px - S.x, rz = pz - S.z, vx = S.vx + S.r * rz - (other?.vx || 0), vz = S.vz - S.r * rx - (other?.vz || 0), vn = vx * nx + vz * nz; if (vn > 0) return 0;
@@ -68,7 +68,7 @@ const _bn = [0, 0];
 const hitCircles = car => { const l = car.d.L; return [l * .62, 0, -l * .62]; };
 function collide(car, P) {
   const R = .98; for (const o of hitCircles(car)) {
-    const cx = S.x + sin(S.yaw) * o, cz = S.z + cos(S.yaw) * o; near(cx, cz, k => {
+    const cx = S.x + sin(S.yaw) * o, cz = S.z + cos(S.yaw) * o; if (S.deck > .7) { deckAt(cx, cz, S.y); if (DQ.g > -R && DQ.g < 3) { const nx = DQ.nx, nz = DQ.nz, e = impulse(nx, nz, cx - nx * R, cz - nz * R, DQ.g + R, P.m, P.Iz); if (e > 1.2) events.push({ hit: e, x: cx - nx * R, z: cz - nz * R }); } } if (S.deck > 1.6) continue; near(cx, cz, k => {
       if (S.y > k.h || k.dead) return; let dx, dz, d, r = R; if (k.cx !== undefined) { dx = cx - k.cx; dz = cz - k.cz; r += k.r; } else { boxNear(k, cx, cz, _bn); dx = cx - _bn[0]; dz = cz - _bn[1]; }
       d = hypot(dx, dz); if (d >= r) return; if (d < 1e-4) { dx = cx - (k.x0 + k.x1) / 2; dz = cz - (k.z0 + k.z1) / 2; d = hypot(dx, dz) || 1; }
       const nx = dx / d, nz = dz / d, sp = hypot(S.vx, S.vz); if (k.lamp !== undefined && sp > 6) { const l = lampPos[k.lamp]; if (!l.fall) { l.fall = .02; l.fx = S.vx / sp; l.fz = S.vz / sp; k.dead = l; S.vx *= .86; S.vz *= .86; events.push({ hit: sp * .45, x: k.cx, z: k.cz, lamp: 1 }); fallen.push({ l, k }); } return; }
@@ -78,5 +78,5 @@ function collide(car, P) {
 const fallen = [];
 function updateFallen(dt) { for (let i = fallen.length - 1; i >= 0; i--) { const f = fallen[i], l = f.l; if (l.fall < 1.47) { l.w = (l.w || 2.2) + 7 * sin(l.fall) * dt + 1.2 * dt; l.fall = min(1.48, l.fall + l.w * dt); setLamp(l); } else { f.t = (f.t || 0) + dt; if (f.t > 40 && hypot(l.x - S.x, l.z - S.z) > 120) { l.fall = 0; l.w = 0; f.k.dead = null; setLamp(l); fallen.splice(i, 1); } } } }
 /* snap to the nearest real lane, facing the legal way */
-function laneAt(x, z, yaw, big = false) { let b = null, bd = 1e9; for (const e of edges) { if (e.link || e.round || e.len < 40 || (big && e.c > 3)) continue; const [d, s0] = nearestOn(e.path, x, z); if (d < bd) { const s = clamp(s0, min(e.t0 + 8, e.len / 2), max(e.len - e.t1 - 12, e.len / 2)), a = e.path.at(s, {}), f = e.one || sin(yaw) * a.dx + cos(yaw) * a.dz >= 0 ? 1 : -1, o = e.one ? e.hw - .55 - 1.75 - (e.lanes > 2 ? 3.5 : 0) : 1.75; bd = d; b = { x: a.x + a.dz * f * o, z: a.z - a.dx * f * o, yaw: atan2(a.dx * f, a.dz * f), e, s }; } } return b; }
-function resetToRoad() { const b = laneAt(S.x, S.z, S.yaw); place(b.x, b.z, b.yaw); }
+function laneAt(x, z, yaw, big = false) { let b = null, bd = 1e9; for (const e of edges) { if (e.link || e.round || e.len < (e.small ? 16 : 40) || (big && e.c > 3)) continue; const [d, s0] = nearestOn(e.path, x, z); if (d < bd) { const s = clamp(s0, min(e.t0 + 8, e.len / 2), max(e.len - e.t1 - 12, e.len / 2)), a = e.path.at(s, {}), f = e.one || sin(yaw) * a.dx + cos(yaw) * a.dz >= 0 ? 1 : -1, o = e.small ? (e.one ? 0 : e.hw * .42) : e.one ? e.hw - .55 - 1.75 - (e.lanes > 2 ? 3.5 : 0) : 1.75; bd = d; b = { x: a.x + a.dz * f * o, z: a.z - a.dx * f * o, yaw: atan2(a.dx * f, a.dz * f), y: a.y, e, s }; } } return b; }
+function resetToRoad() { const b = laneAt(S.x, S.z, S.yaw); place(b.x, b.z, b.yaw, b.y); }
