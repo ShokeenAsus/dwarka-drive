@@ -50,3 +50,4 @@ Building outlines, names and roads come from OpenStreetMap. Most building height
 - Other cars: Innerscene, CC0
 - Ground textures: Babylon.js (CC BY 4.0), three.js, Poly Haven (CC0)
 - Trees generated with ez-tree (MIT)
+- Central Road (kerbs, dividers, Sector 10 market) modelled by eye from street photos by skysign on [Mapillary](https://www.mapillary.com), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). No photos are included in the game.
