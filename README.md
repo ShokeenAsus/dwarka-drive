@@ -12,6 +12,9 @@ Open `index.html` in a desktop or mobile browser. It needs internet for Three.js
 | Space | Drift |
 | C | Change camera |
 | L | Cabin light colour |
+| Mouse drag, wheel | Look around, zoom |
+| V | Free mouse look |
+| B | Look back |
 | M | Full map, search and routes |
 | T | Time of day |
 | Y | Clear, rain, fog |

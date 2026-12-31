@@ -85,7 +85,8 @@ const skyMat = new THREE.ShaderMaterial({
   float h(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
   float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
   float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
-  void main(){vec3 d=normalize(vD),S=uS;float y=d.y,s=max(dot(d,S),0.),az=dot(normalize(d.xz+1e-5),normalize(S.xz))*.5+.5;
+  vec3 okc(vec3 c){uvec3 b=floatBitsToUint(c)&0x7f800000u;return vec3(b.x==0x7f800000u?0.:c.x,b.y==0x7f800000u?0.:c.y,b.z==0x7f800000u?0.:c.z);}
+  void main(){vec3 d=normalize(vD),S=uS;float y=d.y,s=clamp(dot(d,S),0.,1.),az=clamp(dot(normalize(d.xz+1e-5),normalize(S.xz+1e-5))*.5+.5,0.,1.);
    vec3 hor=mix(hc,hw,pow(az,2.2)),mid=mix(mc,mw,az*az);
    vec3 c=mix(hor,mid,smoothstep(0.,.2,y));c=mix(c,zen,smoothstep(.1,.62,y));
    c+=gl*(pow(s,7.)*.32+pow(s,60.)*.8)+vec3(1.,.6,.3)*pow(s,900.)*2.5*uDisk;
@@ -95,7 +96,7 @@ const skyMat = new THREE.ShaderMaterial({
     vec2 q=floor(d.xz/(y+.4)*260.);float sr=step(.9976,h(q));c+=sr*st*smoothstep(.3,.75,y)*(1.-m)*vec3(.7,.75,1.)*h(q+3.);}
    else c=mix(hor*.62,mix(zen,hor,.2)*.7,(1.-smoothstep(-.12,0.,y)));
    c+=vec3(1.4,1.2,.9)*smoothstep(.99955,.9998,s)*9.*uDisk*step(0.,y);c=mix(c,fogC,haze*(1.-.45*smoothstep(.1,.8,y)));
-   gl_FragColor=vec4(c,1.);}`
+   gl_FragColor=vec4(clamp(okc(c),0.,60.),1.);}`
 });
 let sky, envRT, sunLight, hemi, envScene, envPM, envGround;
 function buildSky() {
@@ -111,7 +112,7 @@ function buildSky() {
 
 /* ---- tiled static geometry: one mesh per material per 640 m tile, culled by view and distance ---- */
 class Tiles { constructor(mat, o = {}) { this.m = mat; this.o = o; this.t = new Map(); this.sz = o.size || 640; } at(x, z) { const k = floor(x / this.sz) + ',' + floor(z / this.sz); let b = this.t.get(k); if (!b) { this.t.set(k, b = new Batch()); b.big = true; } return b; }
-  done() { for (const b of this.t.values()) { const m = b.mesh(this.m, this.o); if (!m) continue; m.geometry.computeBoundingSphere(); const c = m.geometry.boundingSphere; tiles.push({ near: m, far: null, x: c.center.x, z: c.center.z, r: c.radius, mxd: this.o.max || 2600 }); if (this.o.order) m.renderOrder = this.o.order; } this.t.clear(); } }
+  done() { for (const b of this.t.values()) { const m = b.mesh(this.m, this.o); if (!m) continue; m.geometry.computeBoundingSphere(); const c = m.geometry.boundingSphere; tiles.push({ near: m, far: null, x: c.center.x, z: c.center.z, r: c.radius, mxd: this.o.max || 2600 }); c.radius = c.radius * 1.3 + 30; if (this.o.order) m.renderOrder = this.o.order; } this.t.clear(); } }
 const _A = V3(), _B = V3(), _C = V3();
 function quad(b, a, q, c, d, n, uv, k = [1, 1, 1]) { // corners in loop order, wound to face n
   _A.set(q[0] - a[0], q[1] - a[1], q[2] - a[2]); _B.set(d[0] - a[0], d[1] - a[1], d[2] - a[2]); const f = _A.cross(_B).dot(_C.set(...n)) < 0, V = f ? [a, d, c, a, c, q] : [a, q, c, a, c, d], U = f ? [0, 3, 2, 0, 2, 1] : [0, 1, 2, 0, 2, 3]; for (let i = 0; i < 6; i++) { b.p.push(V[i][0], V[i][1], V[i][2]); b.n.push(n[0], n[1], n[2]); b.u.push(uv[U[i]][0], uv[U[i]][1]); b.c.push(k[0], k[1], k[2]); } }
@@ -255,7 +256,7 @@ const ry0 = P => { let L = 0, t = 0; P.forEach((p, i) => { const q = P[(i + 1) %
 
 
 /* ---- plants: full 3D trees near the car, sun-lit impostor cards beyond ---- */
-const NEAR = MOBILE ? 48 : 85, PL = [], pcell = new Map(); let grassMesh;
+const NEAR = MOBILE ? 48 : 120, PL = [], pcell = new Map(); let grassMesh;
 const impMat = (t, w, h, r) => new THREE.ShaderMaterial({ uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTint: { value: GU.tint }, t: { value: null }, r: { value: r }, s: { value: new THREE.Vector2(w, h) } }]), fog: true, side: THREE.DoubleSide, vertexShader: `uniform float r;uniform vec2 s;varying vec2 v;varying float k;
 #define USE_FOG
 varying float vFogDepth;varying vec3 vFogDir;
@@ -268,7 +269,7 @@ function buildPlants(gltf) {
   const get = n => { const o = {}; gltf.scene.traverse(m => { if (m.isMesh) { const [a, k] = (m.userData.name || m.name).split('|'); if (a === n) { const g = m.geometry.clone(); m.updateWorldMatrix(true, false); // dequantise
         const P = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < P.length / 3; i++) { _v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(m.matrixWorld); P.set([_v.x, _v.y, _v.z], i * 3); } g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.computeBoundingSphere(); o[k] = { g, m: m.material }; } } }); return o; };
   const pink = t => { const [c, g] = mkCanvas(512, 512, true); g.drawImage(t.image, 0, 0, 512, 512); const im = g.getImageData(0, 0, 512, 512), d = im.data; for (let i = 0; i < d.length; i += 4) { const l = (d[i] * .3 + d[i + 1] * .6 + d[i + 2] * .1) / 255, u = ((i / 4 % 512) >> 6) + ((i / 2048 | 0) >> 6), m = u % 3 ? 1 : .15; d[i] = lerp(d[i], min(255, 80 + 330 * l), m); d[i + 1] = lerp(d[i + 1], 26 + 90 * l, m); d[i + 2] = lerp(d[i + 2], 60 + 200 * l, m); } g.putImageData(im, 0, 0); const x = tex(c, { repeat: false }); x.flipY = false; return x; };
-  const src = [get('neem'), get('pipal'), get('shrub'), get('shrub')], R = [NEAR, NEAR, NEAR * .55, NEAR * .55], cap = MOBILE ? [50, 30, 110, 70] : [130, 70, 220, 150], size = [[9.4, 9.3], [10, 10.8], [1.8, 1.5], [1.8, 1.5]], far = [1500, 1500, 230, 230];
+  const src = [get('neem'), get('pipal'), get('shrub'), get('shrub')], R = [NEAR, NEAR, NEAR * .55, NEAR * .55], cap = MOBILE ? [50, 30, 110, 70] : [260, 150, 420, 280], size = [[9.4, 9.3], [10, 10.8], [1.8, 1.5], [1.8, 1.5]], far = [1500, 1500, 230, 230];
   src.forEach((s, i) => { const leaf = new THREE.MeshStandardMaterial({ map: i === 3 ? pink(s.leaf.m.map) : s.leaf.m.map, alphaTest: .45, side: THREE.DoubleSide, roughness: .8, color: i === 3 ? 0xffffff : 0xf3f6d8, emissive: i === 3 ? 0x4a1026 : 0x1a2408, emissiveIntensity: .6 }), bark = new THREE.MeshStandardMaterial({ map: s.bark.m.map, normalMap: s.bark.m.normalMap, roughness: 1, color: 0xd8cfc4 }); leaf.map.colorSpace = THREE.SRGBColorSpace; leaf.map.anisotropy = 4;
     { const N = s.leaf.g.attributes.normal, P = s.leaf.g.attributes.position, c = size[i][1] * .58, A = new Float32Array(N.count * 3); for (let k = 0; k < N.count; k++) { _v.set(P.getX(k), P.getY(k) - c * .8, P.getZ(k)).normalize(); A.set([_v.x, _v.y * .8 + .25, _v.z], k * 3); } s.leaf.g.setAttribute('normal', new THREE.BufferAttribute(A, 3)); } // crown-shaped normals: soft, volumetric light
     const near = [s.bark, s.leaf].map((q, j) => { const o = new THREE.InstancedMesh(q.g, j ? leaf : bark, cap[i]); o.count = 0; o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; o.layers.set(1); if (j) o.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leaf.map, alphaTest: .45 }); scene.add(o); return o; });
@@ -277,12 +278,12 @@ function buildPlants(gltf) {
     const im = impMat(rt.texture, w, h, R[i]); im.uniforms.t.value = rt.texture; const pg = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); tiled(pg, im, plants.filter(p => p.k === i).map(p => mat4(p.x, p.t ? .1 : .12, p.z, 0, p.s)), { recv: false, layer: 1, max: far[i], size: 420 });
     PL.push({ near, R: R[i], cap: cap[i] }); });
   plants.forEach(p => { const k = floor(p.x / 60) * 4096 + floor(p.z / 60); let a = pcell.get(k); if (!a) pcell.set(k, a = []); a.push(p); });
-  { const [c, g] = mkCanvas(256, 128); for (let i = 0; i < 150; i++) { const x = rr(6, 250), h = rr(30, 120), b = rr(-22, 22), l = rr(.6, 1.1); g.strokeStyle = `rgb(${rr(110, 165) * l},${rr(130, 160) * l},${rr(58, 82) * l})`; g.lineWidth = rr(1.6, 3.4); g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x, 128 - h * .6, x + b, 128 - h); g.stroke(); } const b = new Batch(); for (const a of [0, 1.05, 2.1]) b.add(new THREE.PlaneGeometry(1, .42), mat4(0, .2, 0, a), 0xffffff); for (let i = 0; i < b.n.length; i += 3) { b.n[i] = 0; b.n[i + 1] = 1; b.n[i + 2] = 0; } const n = MOBILE ? 1100 : 3600; grassMesh = new THREE.InstancedMesh(b.geo(), std({ map: tex(c, { repeat: false }), alphaTest: .4, side: THREE.DoubleSide, roughness: 1, emissive: 0x4c5426, emissiveIntensity: .55, emissiveMap: null }), n); grassMesh.count = 0; grassMesh.frustumCulled = false; grassMesh.receiveShadow = true; grassMesh.layers.set(1); scene.add(grassMesh); }
+  { const [c, g] = mkCanvas(256, 128); for (let i = 0; i < 150; i++) { const x = rr(6, 250), h = rr(30, 120), b = rr(-22, 22), l = rr(.6, 1.1); g.strokeStyle = `rgb(${rr(110, 165) * l},${rr(130, 160) * l},${rr(58, 82) * l})`; g.lineWidth = rr(1.6, 3.4); g.beginPath(); g.moveTo(x, 128); g.quadraticCurveTo(x, 128 - h * .6, x + b, 128 - h); g.stroke(); } const b = new Batch(); for (const a of [0, 1.05, 2.1]) b.add(new THREE.PlaneGeometry(1, .42), mat4(0, .2, 0, a), 0xffffff); for (let i = 0; i < b.n.length; i += 3) { b.n[i] = 0; b.n[i + 1] = 1; b.n[i + 2] = 0; } const n = MOBILE ? 1100 : 8500; grassMesh = new THREE.InstancedMesh(b.geo(), std({ map: tex(c, { repeat: false }), alphaTest: .4, side: THREE.DoubleSide, roughness: 1, emissive: 0x4c5426, emissiveIntensity: .55, emissiveMap: null }), n); grassMesh.count = 0; grassMesh.frustumCulled = false; grassMesh.receiveShadow = true; grassMesh.layers.set(1); scene.add(grassMesh); }
 }
 let plX = 1e9, plZ = 0, grX = 1e9, grZ = 0;
 function updatePlants(x, z) {
   if (hypot(x - plX, z - plZ) > 5) { plX = x; plZ = z; const n = PL.map(() => 0), c = Math.ceil(NEAR / 60); for (let i = -c; i <= c; i++) for (let j = -c; j <= c; j++) { const a = pcell.get((floor(x / 60) + i) * 4096 + floor(z / 60) + j); if (a) for (const p of a) { const L = PL[p.k]; if (n[p.k] < L.cap && hypot(p.x - camera.position.x, p.z - camera.position.z) < L.R + 6) { const m = mat4(p.x, p.t ? .1 : .12, p.z, p.x * 7.3 + p.z, p.s); L.near[0].setMatrixAt(n[p.k], m); L.near[1].setMatrixAt(n[p.k]++, m); } } } PL.forEach((L, i) => L.near.forEach(o => { o.count = n[i]; o.instanceMatrix.needsUpdate = true; })); }
-  if (hypot(x - grX, z - grZ) > 7) { grX = x; grZ = z; const st = MOBILE ? 1.7 : 1.15, R = 34, N = grassMesh.instanceMatrix.count; let n = 0; for (let i = floor((x - R) / st); i < (x + R) / st && n < N; i++) for (let j = floor((z - R) / st); j < (z + R) / st && n < N; j++) { const h = sin(i * 127.1 + j * 311.7) * 43758.5453, f = h - floor(h), h2 = f * 97.13 % 1; if (f < .3) continue; const px = (i + f) * st, pz = (j + h2) * st; if (hypot(px - x, pz - z) > R) continue; const g = roadGap(px, pz); if (g < 2.75) continue; let bad = false; for (const p of plazas) if (inBox(p, px, pz, .4)) { bad = true; break; } if (!bad && g > 2.8 && bldAt(px, pz, .4)) bad = true; if (bad) continue; const s = .5 + f * .75; grassMesh.setMatrixAt(n++, mat4(px, 0, pz, f * 6, s * 1.2, s, s)); } grassMesh.count = n; grassMesh.instanceMatrix.needsUpdate = true; }
+  if (hypot(x - grX, z - grZ) > 7) { grX = x; grZ = z; const st = MOBILE ? 1.7 : 1.2, R = MOBILE ? 34 : 56, N = grassMesh.instanceMatrix.count; let n = 0; for (let i = floor((x - R) / st); i < (x + R) / st && n < N; i++) for (let j = floor((z - R) / st); j < (z + R) / st && n < N; j++) { const h = sin(i * 127.1 + j * 311.7) * 43758.5453, f = h - floor(h), h2 = f * 97.13 % 1; if (f < .3) continue; const px = (i + f) * st, pz = (j + h2) * st; if (hypot(px - x, pz - z) > R) continue; const g = roadGap(px, pz); if (g < 2.75) continue; let bad = false; for (const p of plazas) if (inBox(p, px, pz, .4)) { bad = true; break; } if (!bad && g > 2.8 && bldAt(px, pz, .4)) bad = true; if (bad) continue; const s = .5 + f * .75; grassMesh.setMatrixAt(n++, mat4(px, 0, pz, f * 6, s * 1.2, s, s)); } grassMesh.count = n; grassMesh.instanceMatrix.needsUpdate = true; }
 }
 
 /* ---- lamps and signals ---- */

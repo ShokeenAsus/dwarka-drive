@@ -60,6 +60,10 @@ THREE.ShaderChunk.opaque_fragment += '\ngl_FragColor.rgb=mix(vec3(0.),min(max(gl
 scene.fog = new THREE.FogExp2(0x000000, .00062);
 scene.fog.color.setRGB(.42, .36, .47);
 
+/* never let one bad reflection texel black out a surface */
+THREE.ShaderChunk.envmap_physical_pars_fragment = '#ifdef USE_ENVMAP\nvec3 okc(vec3 c){uvec3 b=floatBitsToUint(c)&0x7f800000u;return vec3(b.x==0x7f800000u?0.:c.x,b.y==0x7f800000u?0.:c.y,b.z==0x7f800000u?0.:c.z);}\n#endif\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('return PI * envMapColor.rgb', 'return PI * okc(envMapColor.rgb)').replaceAll('return envMapColor.rgb', 'return okc(envMapColor.rgb)');
+let viewK = 1;
+
 /* ---- tileable value noise ---- */
 function noiseTile(size, cells, oct, sd) {
   const out = new Float32Array(size * size), old = seed; seed = sd; let amp = 1, tot = 0;
@@ -164,9 +168,9 @@ function instanced(geo, m, mats, { cast = false, recv = true, layer = 0, colors 
 const tiles = []; let lodK = 1;
 function tiled(geo, m, mats, { colors, far = null, lod = 420, max: mxd = 1e9, size = 340, place = null, ...o } = {}) {
   const t = new Map(); mats.forEach((k, i) => { const e = k.elements, key = floor(e[12] / size) + ',' + floor(e[14] / size); (t.get(key) || t.set(key, []).get(key)).push(i); }); const out = [];
-  for (const ids of t.values()) { const ms = ids.map(i => mats[i]), cs = colors && ids.map(i => colors[i]), near = instanced(geo, m, ms, { ...o, colors: cs }), c = near.boundingSphere, T = { near, far: far && instanced(far, m, ms, { ...o, cast: false, colors: cs }), x: c.center.x, z: c.center.z, r: c.radius, lod, mxd }; tiles.push(T); out.push(near); if (place) ids.forEach((i, k) => place(i, near, k)); } return out;
+  for (const ids of t.values()) { const ms = ids.map(i => mats[i]), cs = colors && ids.map(i => colors[i]), near = instanced(geo, m, ms, { ...o, colors: cs }), c = near.boundingSphere, T = { near, far: far && instanced(far, m, ms, { ...o, cast: false, colors: cs }), x: c.center.x, z: c.center.z, r: c.radius, lod, mxd }; c.radius = c.radius * 1.3 + 30; tiles.push(T); out.push(near); if (place) ids.forEach((i, k) => place(i, near, k)); } return out;
 }
-function updateLOD(x, z) { for (const t of tiles) { const d = hypot(t.x - x, t.z - z) - t.r; t.near.visible = d < (t.far ? t.lod : t.mxd * lodK); if (t.far) t.far.visible = !t.near.visible; } }
+function updateLOD(x, z) { for (const t of tiles) { const d = hypot(t.x - x, t.z - z) - t.r; t.near.visible = d < (t.far ? t.lod : t.mxd * lodK * viewK); if (t.far) t.far.visible = !t.near.visible; } }
 function textTex(w, h, draw) { const [c, g] = mkCanvas(w, h); draw(g, w, h); return tex(c, { repeat: false }); }
 function sign(x, y, z, w, h, ry, t, glow = 1, parent = ROOT) {
   const o = new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .02 })); o.material.color.setScalar(glow);
