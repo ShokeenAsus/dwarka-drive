@@ -63,6 +63,16 @@ scene.fog.color.setRGB(.42, .36, .47);
 /* never let one bad reflection texel black out a surface */
 THREE.ShaderChunk.envmap_physical_pars_fragment = '#ifdef USE_ENVMAP\nvec3 okc(vec3 c){uvec3 b=floatBitsToUint(c)&0x7f800000u;return vec3(b.x==0x7f800000u?0.:c.x,b.y==0x7f800000u?0.:c.y,b.z==0x7f800000u?0.:c.z);}\n#endif\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('return PI * envMapColor.rgb', 'return PI * okc(envMapColor.rgb)').replaceAll('return envMapColor.rgb', 'return okc(envMapColor.rgb)');
 let viewK = 1;
+const VN2 = `float gh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`;
+const AGE = `{float hz=vGp.x*.81+vGp.z*.59,y=vGp.y;float up=smoothstep(.5,.9,abs(vGn.y)),st=gn(vec2(hz*2.6,y*.11+gn(vec2(hz*.7,3.))*3.)),pt=gn(vec2(hz*.33,y*.42)),sp=smoothstep(1.5+gn(vec2(hz*1.9,7.))*1.3,.05,y),fn=gn(vec2(hz*9.,y*7.));
+  float k=(1.-up)*(smoothstep(.52,.86,st)*.34+smoothstep(.5,.85,pt)*.2);diffuseColor.rgb*=1.-k*uAg;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.215,.155)*(.7+.6*fn),sp*(1.-up)*.62*uAg);
+  float pl=smoothstep(.73,.8,pt*.7+fn*.3)*(1.-up);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.41,.37),pl*.5*uAg);}`;
+function aged(m, k = 1) { const f = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { f.call(m, s); s.uniforms.uAg = { value: k }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp,vGn;').replace('#include <fog_vertex>', `#include <fog_vertex>
+{vec4 gp=vec4(transformed,1.);vec3 gk=objectNormal;
+#ifdef USE_INSTANCING
+gp=instanceMatrix*gp;gk=mat3(instanceMatrix)*gk;
+#endif
+vGp=(modelMatrix*gp).xyz;vGn=normalize(mat3(modelMatrix)*gk);}`); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp,vGn;uniform float uAg;' + VN2).replace('#include <color_fragment>', '#include <color_fragment>\n' + AGE); }; m.customProgramCacheKey = () => 'aged' + key; return m; }
 
 /* ---- tileable value noise ---- */
 function noiseTile(size, cells, oct, sd) {
@@ -115,10 +125,20 @@ function worldShader(m, map, rough = '', extra = {}, pars = '') { // shades from
 }
 function makeMaterials() {
   const A = { tA: { value: PHOTO.asph }, uW: { value: GU.wx }, wetOut: { value: 1 } };
-  M.road = worldShader(std({ roughness: .92 }), `vec2 q=vWp.xz;float wn=vn(q*.09)*.55+vn(q*.027+7.)*.45,wetA=max(smoothstep(.7,.86,wn),uW.x*(.55+.45*smoothstep(.34,.62,wn)));
-    vec3 a1=texture2D(tA,q*.19).rgb,a2=texture2D(tA,(mat2(.8,.6,-.6,.8)*q)*.083+.37).rgb,a3=texture2D(tA,q*.9).rgb;
-    vec3 al=mix(a1,a2,.35+.4*vn(q*.05))*mix(vec3(1.),a3*2.6,.45*(1.-smoothstep(3.,24.,length(vWp-cameraPosition))));
-    al=mix(vec3(dot(al,vec3(.333))),al,.6);diffuseColor.rgb*=al*vec3(1.07,1.,.9)*(1.4+.45*vn(q*.021))*mix(1.,.55,wetA);`, 'roughnessFactor=mix(clamp(1.05-dot(al,vec3(.6)),.6,1.),mix(.16,.07,uW.x),wetA);', A, 'uniform sampler2D tA;uniform vec4 uW;');
+  M.road = worldShader(std({ roughness: .92 }), `vec2 q=vWp.xz;float cdr=length(vWp-cameraPosition),wn=vn(q*.09)*.55+vn(q*.027+7.)*.45;
+    vec3 a1=texture2D(tA,q*.19).rgb,a2=texture2D(tA,(mat2(.8,.6,-.6,.8)*q)*.083+.37).rgb,a3=texture2D(tA,q*.9).rgb;float nr=1.-smoothstep(3.,26.,cdr);
+    vec3 al=mix(a1,a2,.35+.4*vn(q*.05))*mix(vec3(1.),a3*2.6,.5*nr);al=mix(vec3(dot(al,vec3(.333))),al,.6);al*=vec3(1.07,1.,.9)*(1.4+.45*vn(q*.021));
+    /* lanes: polished wheel tracks, an oil line down the middle, dust gathered at the kerb */
+    float W=vTrk.y*2.,m=vTrk.x*W,on=vTrk.z*step(.5,vTrk.y),dust=0.;if(on>.001){float l=mod(max(m-.55,0.),3.5),inl=step(.55,m)*step(m,W-.5),tr=exp(-pow((abs(l-1.75)-.78)*3.4,2.)),oil=exp(-pow((l-1.75)*2.6,2.))*(.55+.6*vn(vec2(q.x+q.y,q.x-q.y)*.35));al*=1.-on*inl*(.13*tr+.2*oil);float eg=min(m,W-m);dust=on*smoothstep(1.5,.1,eg+(vn(q*1.7)-.5)*.9)*(.5+.6*vn(q*.31));}
+    dust=max(dust,smoothstep(.66,.9,vn(q*.045+31.))*.55*(.6+.5*vn(q*1.3)));
+    /* old cracks, thin and broken, only where they can be seen */
+    float ck=0.;if(cdr<38.){vec2 w=q+vec2(vn(q*1.3),vn(q*1.3+9.))*.9;float r1=abs(vn(w*.55)-.5),r2=abs(vn(w*1.6+4.)-.5),z1=smoothstep(.52,.7,vn(q*.11+3.));ck=max(smoothstep(.014,.003,r1)*.8,smoothstep(.02,.004,r2)*z1)*(1.-smoothstep(18.,38.,cdr));al*=1.-.62*ck;}
+    al=mix(al,vec3(.33,.265,.19)*(.75+.5*dot(a3,vec3(.5))),clamp(dust,0.,.8)*(1.-.6*uW.x));
+    float low=smoothstep(.34,.62,wn)+.5*ck,wetA=max(smoothstep(.76,.9,wn)*(1.-dust),uW.x*clamp(.5+.5*low,0.,1.));
+    diffuseColor.rgb*=al*mix(1.,.5,wetA);`, 'roughnessFactor=mix(clamp(1.05-dot(al,vec3(.6)),.6,1.),mix(.16,.07,uW.x),wetA);', A, 'uniform sampler2D tA;uniform vec4 uW;varying vec3 vTrk;');
+  { const f = M.road.onBeforeCompile; M.road.onBeforeCompile = s => { f(s); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 color;varying vec3 vTrk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTrk=vec3(uv.y,uv.x,color.r);');
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if(nr>.01){float hh=dot(a3,vec3(.33))*.022+dot(a1,vec3(.33))*.03-ck*.02;vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec3 g=sign(dt)*(dFdx(hh)*r1+dFdy(hh)*r2);normal=normalize(abs(dt)*normal-g*nr*(1.-wetA*.92));}`); }; }
   M.land = worldShader(std({ roughness: 1, vertexColors: true }), `vec2 q=vWp.xz;float cd=length(vWp-cameraPosition);
     vec3 gr=mix(texture2D(tG,q*.17).rgb,texture2D(tG,(mat2(.8,.6,-.6,.8)*q)*.045).rgb,.45),di=mix(texture2D(tD,q*.21).rgb,texture2D(tD,q*.043+.3).rgb,.4);
     gr=mix(vec3(dot(gr,vec3(.3,.6,.1))),gr,.62)*vec3(1.25,1.05,.9);float n=vn(q*.06)*.5+vn(q*.23)*.3+vn(q*1.1)*.2;
@@ -133,7 +153,7 @@ function makeMaterials() {
     for (let y = 0; y < 32; y++) for (let x = -1; x < 16; x++) { const X = (x + (y % 2) / 2) * 64, Y = y * 32; g.fillStyle = `rgba(${pickOf(['150,140,124', '122,116,108', '170,158,138', '146,120,100'])},${rr(.12, .4)})`; g.fillRect(X, Y, 64, 32); g.strokeStyle = 'rgba(38,32,32,.75)'; g.lineWidth = 2.4; g.strokeRect(X, Y, 64, 32); bg.strokeStyle = '#222'; bg.lineWidth = 4; bg.strokeRect(X, Y, 64, 32); }
     M.pave = std({ map: tex(c), bumpMap: tex(bc, { srgb: false }), bumpScale: .8, roughness: .88 }); M.plaza = std({ map: M.pave.map, bumpMap: M.pave.bumpMap, bumpScale: .5, color: 0xd9d4de, roughness: .5 }); }
   { const [c] = pixels(512, (i, x, y, o) => { const j = y * 2 * 1024 + x * 2, v = 205 + (N1[j] - .5) * 70 + (N2[j] - .5) * 30 + (N3[j] - .5) * 22 - smooth(.55, .8, N1[(j * 3 + x * 9) & 1048575]) * 28; o[0] = o[1] = o[2] = clamp(v, 0, 255); }); M.plaster = tex(c); }
-  M.prop = std({ vertexColors: true, roughness: .82, map: M.plaster }); M.flat = std({ vertexColors: true, roughness: .7 });
+  M.prop = aged(std({ vertexColors: true, roughness: .82, map: M.plaster })); aged(M.kerb, .9); aged(M.pave, .8); M.flat = std({ vertexColors: true, roughness: .7 });
   M.metal = std({ vertexColors: true, roughness: .38, metalness: .8 }); M.glass = std({ vertexColors: true, roughness: .08, metalness: .9, envMapIntensity: 1.3 }); M.glow = new THREE.MeshBasicMaterial({ vertexColors: true }); M.water = std({ color: 0x1c2c30, roughness: .06, metalness: .6 });
   M.blob = (() => { const [c] = pixels(128, (i, x, y, o) => { const q = (v, e) => smooth(0, e, v) * smooth(0, e, 1 - v); o[0] = o[1] = o[2] = 0; o[3] = 255 * q((x + .5) / 128, .3) * q((y + .5) / 128, .19); }); return tex(c, { repeat: false }); })();
 }
