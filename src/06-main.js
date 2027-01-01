@@ -200,7 +200,7 @@ function tick(dt) {
   { const t = time % 110, x = 3600 - t * 66; plane.position.set(x, 520 - t * 3.6, 2600 - t * 10); plane.rotation.y = PI - .17; }
   skyUni.uT.value = time; for (const m of ledMat) m.uniforms.t.value = time; sky.position.copy(camera.position); if (mode === 'drive') hud(dt);  grade.uniforms.sp.value = mode === 'drive' && camMode !== 3 ? smooth(38, 112, abs(S.u)) * .45 + (S.boost ? .3 : 0) : 0;
 }
-function draw(dt = 1 / 60) { PF.dt = dt; updateProbe(false); drawMirror(); renderer.shadowMap.needsUpdate = true; composer.render(); }
+function draw(dt = 1 / 60) { PF.dt = dt; if (window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.up.set(0, 1, 0); camera.lookAt(c[3], c[4], c[5]); camera.fov = c[6] || 55; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); sky.position.copy(camera.position); } updateProbe(false); drawMirror(); renderer.shadowMap.needsUpdate = true; composer.render(); }
 function frame(t) {
   requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; if (document.hidden || raw <= 0) return; const dt = min(raw, .05); tick(dt); draw(dt);
   if (autoQ && raw < .5 && ++warmUp > 90) { fpsAcc += raw; if (++fpsN >= 80) { const a = fpsAcc / fpsN; if (a > 1 / 47 && quality > 0) { setQuality(quality - 1); warmUp = 30; } fpsAcc = fpsN = 0; } }
