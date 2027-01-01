@@ -55,7 +55,7 @@ function buildLens() {
   dofM = fsPass({ ...Z(), t: { value: null }, res: { value: new THREE.Vector2() }, f: { value: new THREE.Vector3(8, .02, 9) } }, `varying vec2 v;${DEPTH}uniform sampler2D t;uniform vec2 res;uniform vec3 f;float coc(float z){return clamp(abs(z-f.x)/z*f.y*res.y-.6,0.,f.z);}
    void main(){float z=linZ(rawZ(v)),c=coc(z);vec3 s=texture2D(t,v).rgb;float w=1.,a=ign(gl_FragCoord.xy)*6.283;for(int i=1;i<=30;i++){float r=sqrt(float(i)/30.)*f.z;a+=2.39996;vec2 q=v+vec2(cos(a),sin(a))*r/res;float z2=linZ(rawZ(q)),c2=coc(z2);if(z2>z)c2=min(c2,c*1.6);float k=smoothstep(r-1.,r+.5,c2);vec3 x=min(texture2D(t,q).rgb,vec3(9.));k*=1.+dot(x,vec3(.3))*.35;s+=x*k;w+=k;}gl_FragColor=vec4(s/w,1.);}`);
   mbM = fsPass({ ...Z(), t: { value: null }, iV: { value: camera.matrixWorld }, pv: { value: PF.pv }, CI: { value: new THREE.Matrix4() }, box: { value: V3() }, k: { value: 1 }, nr: { value: 0 } }, `varying vec2 v;${DEPTH}uniform sampler2D t;uniform mat4 iV,pv,CI;uniform vec3 box;uniform float k,nr;
-   vec2 vel(vec2 u){float d=rawZ(u);vec3 p=vPos(u,d);if(-p.z<nr)return vec2(0.);vec4 w=iV*vec4(p,1.);vec3 l=(CI*w).xyz;if(abs(l.x)<box.x&&l.y<box.y&&abs(l.z)<box.z)return vec2(0.);vec4 q=pv*w;vec2 m=(u-(q.xy/q.w*.5+.5))*k;float n=length(m);return n>.045?m*.045/n:m;}
+   vec2 vel(vec2 u){float d=rawZ(u);vec3 p=vPos(u,d);if(-p.z<nr)return vec2(0.);vec4 w=iV*vec4(p,1.);vec3 l=(CI*w).xyz;if(abs(l.x)<box.x&&l.y<box.y&&l.y>box.y-2.02&&abs(l.z)<box.z)return vec2(0.);vec4 q=pv*w;vec2 m=(u-(q.xy/q.w*.5+.5))*k;float n=length(m);return n>.02?m*.02/n:m;}
    void main(){vec2 m=vel(v);vec3 c=texture2D(t,v).rgb;if(dot(m,m)<2e-7){gl_FragColor=vec4(c,1.);return;}float j=ign(gl_FragCoord.xy)-.5,w=1.;for(int i=-4;i<=4;i++){if(i==0)continue;vec2 q=v+m*(float(i)+j)/8.;if(q.x<0.||q.x>1.||q.y<0.||q.y>1.)continue;vec2 o=vel(q);float a=dot(o,o)>1e-7?1.:0.;c+=min(texture2D(t,q).rgb,vec3(12.))*a;w+=a;}gl_FragColor=vec4(c/w,1.);}`);
 }
 function fsDraw(m, rt) { fsMesh.material = m; renderer.setRenderTarget(rt); renderer.render(fsMesh, fsCam); }
@@ -72,7 +72,7 @@ class LensPass {
     const dof = q.dof && (mode !== 'drive' || camMode === 3), mb = q.mb && PF.blur && PF.has && mode === 'drive' && !dof, ex = (dof ? 1 : 0) + (mb ? 1 : 0); let a = inp, b = out; fsDraw(mixM, ex & 1 ? a : b); let src = ex & 1 ? a : b, dst = ex & 1 ? b : a;
     if (dof) { dofM.uniforms.t.value = src.texture; const D = camera.position.distanceTo(_v.set(S.x, S.y + .6, S.z)); dofM.uniforms.f.value.set(D, .0042 * 50 / camera.fov * D * .36, PF.sz.y * .011); fsDraw(dofM, dst); [src, dst] = [dst, src]; }
     PF.cur.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    if (mb) { const m = mbM.uniforms; m.t.value = src.texture; m.pv.value = PF.pv; m.CI.value.copy(car.root.matrixWorld).invert(); m.box.value.set(1.35, S.y + 2.1, car.d.L + .35); m.nr.value = camMode === 1 ? 1.9 : 0; m.k.value = clamp(.5 / max(1e-3, PF.dt * 60), .15, .7) * PF.blur; fsDraw(mbM, dst); }
+    if (mb) { const m = mbM.uniforms; m.t.value = src.texture; m.pv.value = PF.pv; m.CI.value.copy(car.root.matrixWorld).invert(); m.box.value.set(1.35, S.y + 2.1, car.d.L + .35); m.nr.value = camMode === 1 ? 1.9 : 0; m.k.value = clamp(.34 / max(1e-3, PF.dt * 60), .1, .45) * PF.blur; fsDraw(mbM, dst); }
     PF.pv.copy(PF.cur); PF.has = true; R.autoClear = au; R.shadowMap.needsUpdate = need;
   }
   dispose() { /* lives as long as the page */ }
