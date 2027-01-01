@@ -190,7 +190,7 @@ function fxUpdate(dt) {
 }
 
 /* working rear-view mirror */
-let mirT = 0; function drawMirror() { if (!mirRT || mode !== 'drive' || camMode !== 1 || (mirT ^= 1)) return; const c = car; mirCam.position.copy(c.mir).applyMatrix4(c.body.matrixWorld); _v.set(c.mir.x * .2, c.mir.y - 1.1, -30).applyMatrix4(c.body.matrixWorld); mirCam.up.set(0, 1, 0); mirCam.lookAt(_v); c.root.visible = false; const a = renderer.getRenderTarget(); renderer.setRenderTarget(mirRT); renderer.render(scene, mirCam); renderer.setRenderTarget(a); c.root.visible = true; }
+let mirT = 0; function drawMirror() { if (!mirRT || mode !== 'drive' || camMode !== 1 || (mirT ^= 1)) return; const c = car; mirCam.position.copy(c.mir).applyMatrix4(c.body.matrixWorld); _v.set(c.mir.x * .2, c.mir.y - 1.1, -30).applyMatrix4(c.body.matrixWorld); mirCam.up.set(0, 1, 0); mirCam.lookAt(_v); c.root.visible = false; const a = renderer.getRenderTarget(), us = smoke.o.material.uniforms.h, up = sparks.o.material.uniforms.h, h = us.value, rv = rainM.visible; us.value = up.value = mirRT.height * 2.4; rainM.visible = false; renderer.setRenderTarget(mirRT); renderer.render(scene, mirCam); renderer.setRenderTarget(a); us.value = up.value = h; rainM.visible = rv; c.root.visible = true; }
 /* ---- main loop ---- */
 let upT = 0, last = 0, acc = 0, fpsAcc = 0, fpsN = 0, warmUp = 0, edgeT = 0; const STEP = 1 / 120;
 function readInput(dt) { const k = n => keys[n] || touch[n] ? 1 : 0, on = mode === 'drive' && swoop < .75; inp.up = on ? k('up') : 0; inp.down = on ? k('down') : 0; inp.hand = on ? k('hand') : mode === 'menu' ? 1 : 0; inp.nitro = on ? k('nitro') : 0; const s = on ? k('left') - k('right') : 0; inp.steer = damp(inp.steer, s, s ? 5.5 : 9, dt); }
