@@ -191,7 +191,11 @@ function tiled(geo, m, mats, { colors, far = null, lod = 420, max: mxd = 1e9, si
   const t = new Map(); mats.forEach((k, i) => { const e = k.elements, key = floor(e[12] / size) + ',' + floor(e[14] / size); (t.get(key) || t.set(key, []).get(key)).push(i); }); const out = [];
   for (const ids of t.values()) { const ms = ids.map(i => mats[i]), cs = colors && ids.map(i => colors[i]), near = instanced(geo, m, ms, { ...o, colors: cs }), c = near.boundingSphere, T = { near, far: far && instanced(far, m, ms, { ...o, cast: false, colors: cs }), x: c.center.x, z: c.center.z, r: c.radius, lod, mxd }; c.radius = c.radius * 1.3 + 30; tiles.push(T); out.push(near); if (place) ids.forEach((i, k) => place(i, near, k)); } return out;
 }
-function updateLOD(x, z) { for (const t of tiles) { const d = hypot(t.x - x, t.z - z) - t.r; t.near.visible = d < (t.far ? t.lod : t.mxd * lodK * viewK); if (t.far) t.far.visible = !t.near.visible; } }
+/* the city is ~25,000 tiles; only the ones in range stay attached, so the renderer never walks the rest */
+const LIVE = new THREE.Group(); LIVE.updateMatrixWorld = () => {}; let liveOn = false;
+function goLive() { const S = new Set(); scene.updateMatrixWorld(true); for (const t of tiles) for (const o of [t.near, t.far]) if (o) { S.add(o); o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; o.parent = LIVE; } scene.children = scene.children.filter(o => !S.has(o)); scene.add(LIVE); liveOn = true; }
+function updateLOD(x, z) { scanLOD(x, z); if (liveOn) { const L = LIVE.children; L.length = 0; for (const t of tiles) { if (t.near.visible) L.push(t.near); if (t.far && t.far.visible) L.push(t.far); } } }
+function scanLOD(x, z) { for (const t of tiles) { const d = hypot(t.x - x, t.z - z) - t.r; t.near.visible = d < (t.far ? t.lod : t.mxd * lodK * viewK); if (t.far) t.far.visible = !t.near.visible; } }
 function textTex(w, h, draw) { const [c, g] = mkCanvas(w, h); draw(g, w, h); return tex(c, { repeat: false }); }
 function sign(x, y, z, w, h, ry, t, glow = 1, parent = ROOT) {
   const o = new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: .02 })); o.material.color.setScalar(glow);
