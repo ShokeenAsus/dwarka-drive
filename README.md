@@ -1,6 +1,6 @@
 # Dwarka Drive
 
-A 3D open-world driving game on the real map of Dwarka, New Delhi: true building outlines, named schools, societies and shops, service lanes and driveable flyovers, at any hour and in any weather. Built with Three.js and shipped as one HTML file.
+A 3D open-world driving game on the real map of Dwarka, New Delhi: true building outlines, named schools, societies and shops, service lanes and driveable flyovers, with people, two-wheelers and e-rickshaws on the streets, at any hour and in any weather. Built with Three.js and shipped as one HTML file.
 
 ## Play
 
@@ -21,6 +21,7 @@ Open `index.html` in a desktop or mobile browser. It needs internet for Three.js
 | G | Garage |
 | H | Horn |
 | 1 to 6 | Swap car |
+| R | Back on the road, car repaired |
 | X | Mute |
 
 The in-game help lists every control.
@@ -33,15 +34,15 @@ python build.py
 
 This joins `src/` and `assets/` into `index.html`.
 
-- `src/`: page, world, cars, physics, traffic and sound, weather and garage, main loop
+- `src/`: page, world, cars, physics, traffic and sound, weather and garage, lens effects, street life, main loop
 - `assets/`: textures, packed 3D models and the packed map
 - `map/`: the OpenStreetMap extract and the scripts that turn it into `assets/map.json.gz` (reference only, their paths need editing)
-- `tools/`: scripts that prepared the car and tree models (reference only)
+- `tools/`: scripts that prepared the car and tree models (reference only), plus `dev.js`, which loads any commit for a quick try-out
 - `tests/`: Playwright checks (reference only, their paths need editing)
 
 ## Known limits
 
-Building outlines, names and roads come from OpenStreetMap. Most building heights, all building fronts, ramp slopes and flyover heights are estimates. Places that are not named in OpenStreetMap have no name here.
+Building outlines, names and roads come from OpenStreetMap. Most building heights, all building fronts, ramp slopes, flyover heights, metro station details, power lines, speed breakers and road damage are estimates. Places that are not named in OpenStreetMap have no name here.
 
 ## Credits
 
@@ -50,4 +51,4 @@ Building outlines, names and roads come from OpenStreetMap. Most building height
 - Other cars: Innerscene, CC0
 - Ground textures: Babylon.js (CC BY 4.0), three.js, Poly Haven (CC0)
 - Trees generated with ez-tree (MIT)
-- Central Road (kerbs, dividers, Sector 10 market) modelled by eye from street photos by skysign on [Mapillary](https://www.mapillary.com), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). No photos are included in the game.
+- Central Road (kerbs, dividers, Sector 10 market) and Road 205 (shaded strip, railings, painted walls) modelled by eye from street photos by skysign on [Mapillary](https://www.mapillary.com), [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). No photos are included in the game.

@@ -23,7 +23,7 @@ def open_game(p,w=1280,h=720,mobile=False):
             r.fulfill(path=f,content_type='font/woff2',headers={'access-control-allow-origin':'*'}) if os.path.exists(f) else r.abort()
         else: r.abort()
     pg.route('**/*',rt); pg.add_init_script('window.__manual=true')
-    t=time.time(); pg.goto('file:///home/claude/game2/dwarka-drive.html',wait_until='commit')
+    t=time.time(); pg.goto('file:///home/claude/dwarka-drive/index.html',wait_until='commit')
     try: pg.wait_for_function("(window.__game&&__game.mode==='menu'&&document.getElementById('load').classList.contains('done'))||document.getElementById('hint').textContent.includes('went wrong')",timeout=240000)
     except Exception as e: print('TIMEOUT',str(e)[:200], pg.evaluate("document.getElementById('hint').textContent"))
     print('load s',round(time.time()-t,1)); print('\n'.join(errs[:12])); return b,pg,errs

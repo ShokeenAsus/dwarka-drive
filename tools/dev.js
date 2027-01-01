@@ -1,0 +1,12 @@
+// try any commit on a real GPU without publishing it: open src/01-core.js on the Pages site, then eval this with window.SHA set
+(async () => { const B = 'https://raw.githubusercontent.com/ShokeenAsus/dwarka-drive/' + window.SHA + '/', gt = async f => { const r = await fetch(B + f); if (!r.ok) throw f + r.status; return r; };
+  const by = await (await gt('build.py')).text(), src = [...by.matchAll(/'(\d\d[a-z]?-[\w]+\.(?:js|html))'/g)].map(m => m[1]), as = [...by.matchAll(/\('(\w+)', '([\w.]+)'\)/g)].map(m => [m[1], m[2]]);
+  const b64 = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(b); });
+  const A = (await Promise.all(as.map(async ([i, f]) => '<script type="text/plain" id="a-' + i + '">' + await b64(await (await gt('assets/' + f)).blob()) + '</scr' + 'ipt>\n'))).join(''), T = await Promise.all(src.map(async f => (await gt('src/' + f)).text())), html = T[0].replace('<!--ASSETS-->', () => A) + T.slice(1).join('');
+  setTimeout(() => { document.open(); document.write(html); document.close(); }, 50); })();
+
+window.sl = ms => new Promise(r => setTimeout(r, ms));
+window.__ready = async () => { for (let i = 0; i < 80 && !(window.__game && __game.mode === 'menu'); i++) await sl(500); const g = __game, gl = g.renderer.getContext();
+  window.bench = async (n = 40) => { const px = new Uint8Array(4); let a = 0, b = 0; for (let i = 0; i < n; i++) { const t = performance.now(); g.tick(1 / 60); const t1 = performance.now(); g.draw(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (i > 4) { a += t1 - t; b += performance.now() - t1; } } return 'cpu ' + (a / (n - 5)).toFixed(1) + ' draw ' + (b / (n - 5)).toFixed(1); };
+  window.__go = async (car, x, z, cam, t, w, ticks = 90, look, back) => { window.__cam = null; if (g.mode !== 'drive') { g.startDrive(); await sl(2200); } g.setTime(t); g.setWx(w); g.setCar(car, true); const b = g.lane(x, z, back ? 4 : 1, true), B = () => g.place(b.x, b.z, b.yaw, b.y); B(); g.setCam(cam); for (let i = 0; i < 500; i++) g.tick(1 / 60); B(); g.keys.up = 1; for (let i = 0; i < ticks; i++) g.tick(1 / 60); g.keys.up = 0; if (look) { g.LK.yaw = look[0]; g.LK.pitch = look[1]; g.LK.idle = -99; } for (let i = 0; i < 8; i++) g.draw(); return document.getElementById('badge').textContent + ' ' + [g.S.x | 0, g.S.z | 0]; };
+  return g.mode; };

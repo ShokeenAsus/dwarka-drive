@@ -1,0 +1,14 @@
+import sys; sys.path.insert(0,'/tmp')
+from v1 import *
+with sync_playwright() as p:
+    b,pg,errs=open_game(p,320,180); c=pg.context.new_cdp_session(pg); c.send('HeapProfiler.collectGarbage'); print('heap MB after GC',round(c.send('Runtime.getHeapUsage')['usedSize']/1e6), 'backing', pg.evaluate("()=>{const g=__game;let a=0,tri=0,bal=0;for(const t of g.tiles){const m=t.near,G=m.geometry;const n=G.attributes.position.count/3*(m.isInstancedMesh?m.count:1);tri+=n;if(m.isInstancedMesh)bal+=m.count;}return [tri/1e6,bal,g.traffic.length]}"))
+    # follow the real nav route, driven by a simple autopilot, over the flyovers
+    print(pg.evaluate("""()=>{const g=__game,S=g.S,o=[];g.startDrive();for(let i=0;i<150;i++)g.tick(1/60);g.traffic.length=0;
+    const drive=(name,A,B,car)=>{g.setCar(car,true);const l=g.lane(A[0],A[1],0);g.place(l.x,l.z,l.yaw,l.y);g.setWay(B[0],B[1]);const R=g.route.map(p=>[p[0],p[1],p[2]||0]);if(R.length<2){o.push(name+' NO ROUTE');return}let L=0,mh=0;for(let i=1;i<R.length;i++)L+=Math.hypot(R[i][0]-R[i-1][0],R[i][1]-R[i-1][1]);for(const p of R)mh=Math.max(mh,p[2]);const dn=Math.atan2(R[1][0]-R[0][0],R[1][1]-R[0][1]);
+      // densify
+      const D=[];for(let i=1;i<R.length;i++){const a=R[i-1],b=R[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(d/4));for(let k=0;k<n;k++)D.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n,a[2]+(b[2]-a[2])*k/n])}
+      g.place(D[1][0],D[1][1],dn,D[1][2]);let k=1,t=0,top=0,maxY=0,err=0,jolt=0,lost=0,py=S.y;const K=g.keys;
+      while(k<D.length-3&&t<700){let bd=1e9,bi=k;for(let i=k;i<Math.min(D.length,k+14);i++){const d=Math.hypot(D[i][0]-S.x,D[i][1]-S.z);if(d<bd){bd=d;bi=i}}k=bi;const la=Math.min(D.length-1,k+2+(S.u*.16|0)),fa=Math.min(D.length-1,k+4+(S.u*.5|0));const w=Math.atan2(D[la][0]-S.x,D[la][1]-S.z),e=Math.atan2(Math.sin(w-S.yaw),Math.cos(w-S.yaw));const f=Math.atan2(D[fa][0]-D[la][0],D[fa][1]-D[la][1]),cv=Math.abs(Math.atan2(Math.sin(f-w),Math.cos(f-w)));const want=Math.max(5,20-cv*22-Math.abs(e)*14);K.left=e>.03?1:0;K.right=e<-.03?1:0;K.up=S.u<want?1:0;K.down=S.u>want+3?1:0;for(let q=0;q<3;q++)g.tick(1/60);t+=.05;top=Math.max(top,S.u);maxY=Math.max(maxY,S.y);const de=Math.abs(S.y-D[k][2]);if(de>1.6)lost+=.05;err=Math.max(err,bd);jolt=Math.max(jolt,Math.abs(S.y-py));py=S.y}
+      for(const q in K)K[q]=0;o.push(name+': '+(k>=D.length-3?'ARRIVED':'stuck at '+[S.x|0,S.z|0,S.y.toFixed(1)]+' '+(k/D.length*100|0)+'%')+' | '+(L/1000).toFixed(1)+' km in '+t.toFixed(0)+' s, route height '+mh.toFixed(1)+' m, reached '+maxY.toFixed(1)+' m, off-level '+lost.toFixed(1)+' s, max off-line '+err.toFixed(1)+' m, jolt '+jolt.toFixed(2))};
+    drive('Central Road end to end',[-240,-2390],[1990,-710],'sedan');drive('Vegas to Mount Carmel',[-1500,-2200],[1332,2200],'neel');drive('Sector 10 market to Palam side',[1300,-1180],[2300,-1900],'suv');drive('D21 to Kakrola',[1300,2950],[-2100,-3300],'pickup');
+    return o.join('\\n')}""")); print('\n'.join(errs[:6])); b.close()
