@@ -66,13 +66,27 @@ function impulse(nx, nz, px, pz, depth, m, Iz, other) { // contact normal points
 }
 const _bn = [0, 0];
 const hitCircles = car => { const l = car.d.L; return [l * .62, 0, -l * .62]; };
+/* the car collides as its true outline, door mirrors included, so nothing pokes through walls or traffic */
+const HALFW = { neel: 1.14, vajra: 1.14, suv: 1.08, sedan: 1.06, hatch: 1.03, pickup: 1.13 }, CB = { s: 0, c: 1, w: 1, l: 2 }, CT = { nx: 0, nz: 0, d: 0, px: 0, pz: 0 };
+function boxHit(o, low) { // separating axes between the car and a turned box; fills CT with the shallowest way out
+  const w = low ? CB.w - .14 : CB.w, dx = S.x - o.x, dz = S.z - o.z, f = abs(CB.s * o.c + CB.c * o.s), l = abs(CB.c * o.c - CB.s * o.s), du = dx * o.c + dz * o.s, dv = -dx * o.s + dz * o.c, ou = o.hw + CB.l * f + w * l - abs(du); if (ou <= 0) return false; const ov = o.hd + CB.l * l + w * f - abs(dv); if (ov <= 0) return false;
+  const df = dx * CB.s + dz * CB.c, dl = dx * CB.c - dz * CB.s, of = CB.l + o.hw * f + o.hd * l - abs(df); if (of <= 0) return false; const ol = w + o.hw * l + o.hd * f - abs(dl); if (ol <= 0) return false;
+  // long thin walls come in segments: never catch on the joints between them
+  const thin = o.hw > o.hd * 4 ? .7 : 0, flat = o.hd > o.hw * 4 ? .7 : 0; let m = ou + thin, nx = o.c * sgn(du), nz = o.s * sgn(du), d = ou; if (ov + flat < m) { m = ov + flat; d = ov; nx = -o.s * sgn(dv); nz = o.c * sgn(dv); } if (of + .05 < m) { m = of + .05; d = of; nx = CB.s * sgn(df); nz = CB.c * sgn(df); } if (ol + .05 < m) { d = ol; nx = CB.c * sgn(dl); nz = -CB.s * sgn(dl); }
+  let px = 0, pz = 0, n = 0; for (const a of [-1, 1]) for (const b of [-1, 1]) { const x = S.x + CB.s * CB.l * a + CB.c * w * b, z = S.z + CB.c * CB.l * a - CB.s * w * b; if (inBox(o, x, z, .03)) { px += x; pz += z; n++; } const X = o.x + o.c * o.hw * a - o.s * o.hd * b, Z = o.z + o.s * o.hw * a + o.c * o.hd * b, ex = X - S.x, ez = Z - S.z; if (abs(ex * CB.s + ez * CB.c) < CB.l + .03 && abs(ex * CB.c - ez * CB.s) < w + .03) { px += X; pz += Z; n++; } }
+  CT.nx = nx; CT.nz = nz; CT.d = d; if (n) { CT.px = px / n; CT.pz = pz / n; } else { CT.px = S.x - nx * w; CT.pz = S.z - nz * w; } return true;
+}
+function poleHit(k) { const dx = k.cx - S.x, dz = k.cz - S.z, a = dx * CB.s + dz * CB.c, b = dx * CB.c - dz * CB.s, qa = clamp(a, -CB.l, CB.l), qb = clamp(b, -CB.w, CB.w); let ea = a - qa, eb = b - qb, d = hypot(ea, eb); if (d >= k.r) return false;
+  if (d < 1e-4) { const fa = CB.l - abs(a), fb = CB.w - abs(b); if (fa < fb) { ea = sgn(a) || 1; eb = 0; d = -fa; } else { eb = sgn(b) || 1; ea = 0; d = -fb; } CT.d = k.r - d; } else { ea /= d; eb /= d; CT.d = k.r - d; }
+  CT.nx = -(CB.s * ea + CB.c * eb); CT.nz = -(CB.c * ea - CB.s * eb); CT.px = S.x + CB.s * qa + CB.c * qb; CT.pz = S.z + CB.c * qa - CB.s * qb; return true; }
+const frame_ = car => { CB.s = sin(S.yaw); CB.c = cos(S.yaw); CB.w = HALFW[car.id] || 1; CB.l = car.d.L; };
+let stamp = 0;
 function collide(car, P) {
-  const R = .98; for (const o of hitCircles(car)) {
-    const cx = S.x + sin(S.yaw) * o, cz = S.z + cos(S.yaw) * o; if (S.deck > .7) { deckAt(cx, cz, S.y); if (DQ.g > -R && DQ.g < 3) { const nx = DQ.nx, nz = DQ.nz, e = impulse(nx, nz, cx - nx * R, cz - nz * R, DQ.g + R, P.m, P.Iz); if (e > 1.2) events.push({ hit: e, x: cx - nx * R, z: cz - nz * R }); } } if (S.deck > 1.6) continue; near(cx, cz, k => {
-      if (S.y > k.h || k.dead) return; let dx, dz, d, r = R; if (k.cx !== undefined) { dx = cx - k.cx; dz = cz - k.cz; r += k.r; } else { boxNear(k, cx, cz, _bn); dx = cx - _bn[0]; dz = cz - _bn[1]; }
-      d = hypot(dx, dz); if (d >= r) return; if (d < 1e-4) { dx = cx - (k.x0 + k.x1) / 2; dz = cz - (k.z0 + k.z1) / 2; d = hypot(dx, dz) || 1; }
-      const nx = dx / d, nz = dz / d, sp = hypot(S.vx, S.vz); if (k.lamp !== undefined && sp > 6) { const l = lampPos[k.lamp]; if (!l.fall) { l.fall = .02; l.fx = S.vx / sp; l.fz = S.vz / sp; k.dead = l; S.vx *= .86; S.vz *= .86; events.push({ hit: sp * .45, x: k.cx, z: k.cz, lamp: 1 }); fallen.push({ l, k }); } return; }
-      const e = impulse(nx, nz, cx - nx * R, cz - nz * R, r - d, P.m, P.Iz); if (e > 1.2) events.push({ hit: e, x: cx - nx * R, z: cz - nz * R }); });
+  frame_(car); stamp++; const R = 1.08; for (const o of hitCircles(car)) {
+    const cx = S.x + CB.s * o, cz = S.z + CB.c * o; if (S.deck > .7) { deckAt(cx, cz, S.y); if (DQ.g > -R && DQ.g < 3 && DQ.at > .6) { const nx = DQ.nx, nz = DQ.nz, e = impulse(nx, nz, cx - nx * R, cz - nz * R, DQ.g + R, P.m, P.Iz); if (e > 1.2) events.push({ hit: e, x: cx - nx * R, z: cz - nz * R }); } } if (S.deck > 1.6) continue;
+    near(cx, cz, k => { if (k.t_ === stamp) return; k.t_ = stamp; if (S.y > k.h || k.dead) return; if (!(k.cx !== undefined ? poleHit(k) : boxHit(k, k.h < 1))) return;
+      const sp = hypot(S.vx, S.vz); if (k.lamp !== undefined && sp > 6) { const l = lampPos[k.lamp]; if (!l.fall) { l.fall = .02; l.fx = S.vx / sp; l.fz = S.vz / sp; k.dead = l; S.vx *= .86; S.vz *= .86; events.push({ hit: sp * .45, x: k.cx, z: k.cz, lamp: 1 }); fallen.push({ l, k }); } return; }
+      const x = CT.px, z = CT.pz, e = impulse(CT.nx, CT.nz, x, z, CT.d, P.m, P.Iz); if (e > 1.2) events.push({ hit: e, x, z }); });
   }
 }
 const fallen = [];

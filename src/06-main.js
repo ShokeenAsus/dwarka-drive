@@ -10,11 +10,7 @@ const CAMS = ['Chase', 'Cockpit', 'Bumper', 'Cinematic'];
 /* ---- post-processing ---- */
 let composer, bloom, grade;
 function buildPost() {
-  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: MOBILE ? 2 : 4 }); composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 v;uniform highp sampler2D tDiffuse;
-    bool bad(float x){return (floatBitsToUint(x)&0x7f800000u)==0x7f800000u;}
-    vec3 get(vec2 p){vec3 c=texture2D(tDiffuse,p).rgb;return bad(c.r)||bad(c.g)||bad(c.b)?vec3(-1.):clamp(c,0.,40.);}
-    void main(){vec3 c=get(v);if(c.r<0.){vec2 e=1./vec2(textureSize(tDiffuse,0));vec3 s=vec3(0.);float n=0.;for(int i=0;i<4;i++){vec3 q=get(v+e*(i<2?vec2(float(i*2-1),0.):vec2(0.,float(i*2-5))));if(q.r>=0.){s+=q;n+=1.;}}c=n>0.?s/n:vec3(0.);}gl_FragColor=vec4(c,1.);}` }));
+  buildLens(); composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false })); composer.addPass(PF.pass = new LensPass());
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .32, .6, 1.0); composer.addPass(bloom); composer.addPass(new OutputPass());
   grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, sp: { value: 0 }, t: { value: 0 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform float sp,t;
     void main(){vec2 c=v-vec2(.5,.52);float r=dot(c,c);vec3 a=texture2D(tDiffuse,v).rgb;
@@ -22,8 +18,9 @@ function buildPost() {
      float l=dot(a,vec3(.3,.59,.11));a=mix(vec3(l),a,1.14);a=mix(a,a*a*(3.-2.*a),.16);a+=vec3(.012,.004,.02)*(1.-l);a*=1.-r*.34;
      a+=(fract(sin(dot(v*917.,vec2(12.9898,78.233)))*43758.5453)-.5)*.007;gl_FragColor=vec4(a,1.);}` }); composer.addPass(grade);
 }
-const Q = MOBILE ? [{ n: 'Low', pr: 1.2, sh: 1024, bl: 0, rf: 0, k: .5 }, { n: 'Medium', pr: 1.6, sh: 1024, bl: 0, rf: 0, k: .75 }, { n: 'High', pr: 2, sh: 2048, bl: 1, rf: 0, k: 1 }, { n: 'Ultra', pr: 2.5, sh: 2048, bl: 1, rf: 1, k: 1 }] : [{ n: 'Low', pr: .9, sh: 1024, bl: 0, rf: 0, k: .5 }, { n: 'Medium', pr: 1.1, sh: 1024, bl: 1, rf: 0, k: .75 }, { n: 'High', pr: 1.5, sh: 2048, bl: 1, rf: 1, k: 1 }, { n: 'Ultra', pr: 2, sh: 4096, bl: 1, rf: 1, k: 1.3 }];
-function setQuality(q) { quality = q; const k = Q[q]; lodK = k.k; if (sunLight.shadow.mapSize.x !== k.sh) { sunLight.shadow.mapSize.setScalar(k.sh); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null; } bloom.enabled = !!k.bl; useProbe(!!k.rf); resize(); }
+const FX = [{}, { ao: 1 }, { ao: 1, ssr: 1, rays: 1, mb: 1, dof: 1 }, { ao: 1, ssr: 1, rays: 1, mb: 1, dof: 1 }];
+const Q = MOBILE ? [{ n: 'Low', pr: 1.2, sh: 1024, bl: 0, rf: 0, k: .5, fx: 0 }, { n: 'Medium', pr: 1.6, sh: 1024, bl: 0, rf: 0, k: .75, fx: 0 }, { n: 'High', pr: 2, sh: 2048, bl: 1, rf: 0, k: 1, fx: 1 }, { n: 'Ultra', pr: 2.5, sh: 2048, bl: 1, rf: 1, k: 1, fx: 2 }] : [{ n: 'Low', pr: .9, sh: 1024, bl: 0, rf: 0, k: .5, fx: 0 }, { n: 'Medium', pr: 1.1, sh: 1024, bl: 1, rf: 0, k: .75, fx: 1 }, { n: 'High', pr: 1.5, sh: 2048, bl: 1, rf: 1, k: 1, fx: 2 }, { n: 'Ultra', pr: 2, sh: 4096, bl: 1, rf: 1, k: 1.3, fx: 3 }];
+function setQuality(q) { quality = q; const k = Q[q]; lodK = k.k; PF.on = FX[k.fx]; PF.has = false; if (sunLight.shadow.mapSize.x !== k.sh) { sunLight.shadow.mapSize.setScalar(k.sh); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null; } bloom.enabled = !!k.bl; useProbe(!!k.rf); resize(); }
 function resize() { const w = innerWidth, h = innerHeight, pr = min(devicePixelRatio || 1, Q[quality].pr); renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h); bloom.setSize(w * pr / 2, h * pr / 2); camera.aspect = w / h; camera.updateProjectionMatrix(); const f = h * pr; smoke.o.material.uniforms.h.value = sparks.o.material.uniforms.h.value = f; }
 /* live reflections: the cube is drawn one face per frame off-screen and only swapped in when complete */
 let probe, probeRT, pmrem, probeEnv = null, face = 0, probeOn = false, probeAt = V3(1e9), pFresh = false;
@@ -154,7 +151,7 @@ function settleLook(dt) { LK.idle += dt; if (LK.drag || mode !== 'drive' || camM
 
 /* ---- cameras ---- */
 const cp = V3(), ct = V3(), cq = new THREE.Quaternion(), lm = new THREE.Matrix4(); let camK = 1, cYaw = 0, shake = 0, fov = 60, near0 = .25;
-function blocked(x, y, z) { let b = false; near(x, z, o => { if (o.hw && y < o.h && o.h > 3 && (S.deck || 0) < 1.6 && inBox(o, x, z, .3)) b = true; }); return b; }
+function blocked(x, y, z) { let b = false; for (const t of traffic) if (abs(t.x - x) < 7 && abs(t.z - z) < 7 && y < (t.k === 'bus' ? 3.4 : 1.9) + (t.y || 0)) { const dx = x - t.x, dz = z - t.z, sn = sin(t.yaw), cs = cos(t.yaw); if (abs(dx * sn + dz * cs) < t.len / 2 + .3 && abs(dx * cs - dz * sn) < HW_[t.k] + .3) return true; } near(x, z, o => { if (o.hw && y < o.h && o.h > 3 && (S.deck || 0) < 1.6 && inBox(o, x, z, .3)) b = true; }); return b; }
 function updateCamera(dt) {
   settleLook(dt); const held = LK.idle < 3 || !!LK.drag, ly = keys.rear ? PI : LK.yaw, lp = keys.rear ? 0 : LK.pitch;
   const sn = sin(S.yaw), cs = cos(S.yaw), sp = abs(S.u), wide = clamp(1.25 - camera.aspect, 0, .8); const tall = car.d.ph.h > .5; let f = 60, nr = .25; const eased = dt > 0;
@@ -199,13 +196,13 @@ function readInput(dt) { const k = n => keys[n] || touch[n] ? 1 : 0, on = mode =
 function tick(dt) {
   time += dt; simT += dt; readInput(dt); acc = min(acc + dt, STEP * 12); while (acc >= STEP) { physics(car, inp, STEP); acc -= STEP; }
   if (abs(S.x + 450) > 4080 || abs(S.z + 50) > 4280) { if (mode === 'drive') { if (!edgeT) toast('Edge of Dwarka. Turn around!'); edgeT += dt; if (abs(S.x + 450) > 4500 || abs(S.z + 50) > 4700 || edgeT > 9) { resetToRoad(); S.yaw += 0; snapCam = true; edgeT = 0; } } } else edgeT = 0;
-  updateWeather(dt); updateTraffic(dt, car, true); updateTrains(dt); updateSignals(simT); updateFallen(dt); syncCar(dt); updateLights(dt); fxUpdate(dt); updateCamera(dt); updatePlants(camera.position.x, camera.position.z);
+  updateWeather(dt); updateTraffic(dt, car, true); updateTrains(dt); updateSignals(simT); updateFallen(dt); syncCar(dt); updateLights(dt); fxUpdate(dt); updateCamera(dt); updateWipers(); updatePlants(camera.position.x, camera.position.z);
   { const t = time % 110, x = 3600 - t * 66; plane.position.set(x, 520 - t * 3.6, 2600 - t * 10); plane.rotation.y = PI - .17; }
-  skyUni.uT.value = time; for (const m of ledMat) m.uniforms.t.value = time; sky.position.copy(camera.position); if (mode === 'drive') hud(dt);  grade.uniforms.sp.value = mode === 'drive' && camMode !== 3 ? smooth(38, 112, abs(S.u)) * .85 + (S.boost ? .3 : 0) : 0;
+  skyUni.uT.value = time; for (const m of ledMat) m.uniforms.t.value = time; sky.position.copy(camera.position); if (mode === 'drive') hud(dt);  grade.uniforms.sp.value = mode === 'drive' && camMode !== 3 ? smooth(38, 112, abs(S.u)) * .45 + (S.boost ? .3 : 0) : 0;
 }
-function draw() { updateProbe(false); drawMirror(); renderer.shadowMap.needsUpdate = true; composer.render(); }
+function draw(dt = 1 / 60) { PF.dt = dt; updateProbe(false); drawMirror(); renderer.shadowMap.needsUpdate = true; composer.render(); }
 function frame(t) {
-  requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; if (document.hidden || raw <= 0) return; const dt = min(raw, .05); tick(dt); draw();
+  requestAnimationFrame(frame); const raw = (t - last) / 1000; last = t; if (document.hidden || raw <= 0) return; const dt = min(raw, .05); tick(dt); draw(dt);
   if (autoQ && raw < .5 && ++warmUp > 90) { fpsAcc += raw; if (++fpsN >= 80) { const a = fpsAcc / fpsN; if (a > 1 / 47 && quality > 0) { setQuality(quality - 1); warmUp = 30; } fpsAcc = fpsN = 0; } }
 }
 
@@ -215,11 +212,11 @@ async function boot() {
   const steps = [async () => { [PHOTO.asph, PHOTO.grass, PHOTO.dirt] = [await photo('a-asph', 1024), await photo('a-grass', 768), await photo('a-dirt', 512)]; }, makeMaterials, buildSky, buildRoads, buildLandmarks, buildCity, buildStreets, async () => buildPlants(await model('a-trees')), buildFurniture, buildMetro, async () => { unpackCars(await model('a-cars')); if (!MOBILE) { mirRT = new THREE.WebGLRenderTarget(384, 100, { type: THREE.HalfFloatType, samples: 2 }); mirRT.texture.wrapS = THREE.RepeatWrapping; mirRT.texture.repeat.x = -1; mirRT.texture.offset.x = 1; mirCam = new THREE.PerspectiveCamera(17, 3.84, .3, 380); mirCam.layers.enable(1); } }, ...CAR_IDS.map(id => () => { cars[id] = buildCar(id); }), buildFX, () => { const v = LM.vegas; let b = null; site = { ...v, ox: -700, oz: -128, k: .92 }; const [x, z] = toW(-690, -183); SHOW.x = x; SHOW.z = z; SHOW.yaw = atan2(-cos(-v.th), -sin(-v.th)); S.x = x; S.z = z; }, buildTraffic, buildLights, buildPost, buildProbe, buildMap, buildUI];
   if (document.fonts?.load) await Promise.race([Promise.all(['600 40px Teko', '700 40px "Saira Semi Condensed"'].map(f => document.fonts.load(f, 'Dwarka द्वारका')).concat(document.fonts.load('600 40px Teko', 'यशोभूमि'))).catch(() => 0), new Promise(r => setTimeout(r, 2500))]);
   for (let i = 0; i < steps.length; i++) { await yieldUI(); await steps[i](); progress((i + 1) / (steps.length + 2)); }
-  for (const id of CAR_IDS) setAmb(cars[id], cars[id].ambI); place(SHOW.x, SHOW.z, SHOW.yaw); const want = store.get('car2', 'neel'); setCar(cars[want] ? want : 'neel', true); setQuality(2); loadTunes(); setView(clamp(store.get('view', MOBILE ? 1 : 2), 0, 3)); buildWeather(); wxUI(); updateSignals(0);
+  for (const id of CAR_IDS) setAmb(cars[id], cars[id].ambI); place(SHOW.x, SHOW.z, SHOW.yaw); const want = store.get('car2', 'neel'); setCar(cars[want] ? want : 'neel', true); setQuality(2); loadTunes(); setView(clamp(store.get('view', MOBILE ? 1 : 2), 0, 3)); buildWeather(); for (const c of Object.values(cars)) windscreen(c); keepAlpha(); wxUI(); updateSignals(0);
   await yieldUI(); for (const c of Object.values(cars)) c.root.visible = true; renderer.compile(scene, camera); for (const c of Object.values(cars)) c.root.visible = c === car; updateProbe(true); progress(.95); await yieldUI(); mode = 'menu'; tick(.016); draw(); progress(1);
   await new Promise(r => setTimeout(r, 450)); clearInterval(hintTimer); $('load').classList.add('done'); $('menu').classList.add('on'); last = performance.now(); if (!window.__manual) requestAnimationFrame(frame);
 }
-window.__game = { LK, look, setView, updateCamera, deckAt, DQ, gapAt, bldAt, nodes, POIS, WX, setTime, setWx, garage, TUNE, applyTune, audio, S, surf, THREE, lane: laneAt, get sky() { return sky; }, edges, plants, tiles, stock, signals, areas, toggleMap, setWay, get route() { return route; }, grid, traffic, tick, draw, keys, cars, setCar, startDrive, openMenu, place, nextCam, trains, get car() { return car; }, get mode() { return mode; }, renderer, camera, scene, setCam(i) { camMode = i; snapCam = true; }, setOrbit(a) { orbitA = a; }, get quality() { return quality; }, setQuality, physics, pops, resetToRoad, get swoop() { return swoop; }, set swoop(v) { swoop = v; }, step: boot };
+window.__game = { RQ, collide, events, underDeck, LK, look, setView, updateCamera, deckAt, DQ, gapAt, bldAt, nodes, POIS, WX, setTime, setWx, garage, TUNE, applyTune, audio, S, surf, THREE, lane: laneAt, get sky() { return sky; }, edges, plants, tiles, stock, signals, areas, toggleMap, setWay, get route() { return route; }, grid, traffic, tick, draw, keys, cars, setCar, startDrive, openMenu, place, nextCam, trains, get car() { return car; }, get mode() { return mode; }, renderer, camera, scene, setCam(i) { camMode = i; snapCam = true; }, setOrbit(a) { orbitA = a; }, get quality() { return quality; }, setQuality, physics, pops, resetToRoad, get swoop() { return swoop; }, set swoop(v) { swoop = v; }, step: boot };
 try { await boot(); } catch (e) { fail('Something went wrong while building the city. Reload to try again.'); throw e; }
 </script>
 </body>

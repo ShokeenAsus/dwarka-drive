@@ -106,14 +106,15 @@ const TS = 1024;
 const NOISE = `varying vec3 vWp;
   float h21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
   float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}`;
+const s0 = m => { const f = m.onBeforeCompile; m.onBeforeCompile = s => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\ngl_FragColor.a=1.-wetA*.98;'); }; };
 function worldShader(m, map, rough = '', extra = {}, pars = '') { // shades from world position, so overlapping road pieces match exactly and never flicker
   m.onBeforeCompile = s => { Object.assign(s.uniforms, extra);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE + pars).replace('#include <map_fragment>', map).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + rough); };
-  m.customProgramCacheKey = () => map.length + rough + pars; return m;
+  if (extra.wetOut) s0(m); m.customProgramCacheKey = () => map.length + rough + pars; return m;
 }
 function makeMaterials() {
-  const A = { tA: { value: PHOTO.asph }, uW: { value: GU.wx } };
+  const A = { tA: { value: PHOTO.asph }, uW: { value: GU.wx }, wetOut: { value: 1 } };
   M.road = worldShader(std({ roughness: .92 }), `vec2 q=vWp.xz;float wn=vn(q*.09)*.55+vn(q*.027+7.)*.45,wetA=max(smoothstep(.7,.86,wn),uW.x*(.55+.45*smoothstep(.34,.62,wn)));
     vec3 a1=texture2D(tA,q*.19).rgb,a2=texture2D(tA,(mat2(.8,.6,-.6,.8)*q)*.083+.37).rgb,a3=texture2D(tA,q*.9).rgb;
     vec3 al=mix(a1,a2,.35+.4*vn(q*.05))*mix(vec3(1.),a3*2.6,.45*(1.-smoothstep(3.,24.,length(vWp-cameraPosition))));
@@ -180,7 +181,7 @@ function sign(x, y, z, w, h, ry, t, glow = 1, parent = ROOT) {
 /* ---- collision: spatial hash of boxes and circles ---- */
 const CELL = 24, grid = new Map();
 const cellsOf = (x0, x1, z0, z1, f) => { for (let i = floor(x0 / CELL); i <= floor(x1 / CELL); i++) for (let j = floor(z0 / CELL); j <= floor(z1 / CELL); j++) f(i * 4096 + j); };
-const put = o => cellsOf(o.x0 - 1.4, o.x1 + 1.4, o.z0 - 1.4, o.z1 + 1.4, k => { let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(o); });
+const put = o => cellsOf(o.x0 - 2.3, o.x1 + 2.3, o.z0 - 2.3, o.z1 + 2.3, k => { let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(o); });
 const solidBox = (x, z, w, d, h = 50, ang = 0) => { const c = abs(cos(ang)), n = abs(sin(ang)), ex = (w * c + d * n) / 2, ez = (w * n + d * c) / 2, o = { x0: x - ex, x1: x + ex, z0: z - ez, z1: z + ez, h, x, z, hw: w / 2, hd: d / 2, c: cos(ang), s: sin(ang) }; put(o); return o; }; // ang: heading of the w axis in the x-z plane
 const boxNear = (o, x, z, out) => { const dx = x - o.x, dz = z - o.z, u = clamp(dx * o.c + dz * o.s, -o.hw, o.hw), v = clamp(-dx * o.s + dz * o.c, -o.hd, o.hd); out[0] = o.x + u * o.c - v * o.s; out[1] = o.z + u * o.s + v * o.c; return out; };
 const inBox = (o, x, z, m = 0) => { const dx = x - o.x, dz = z - o.z; return abs(dx * o.c + dz * o.s) < o.hw + m && abs(-dx * o.s + dz * o.c) < o.hd + m; };
