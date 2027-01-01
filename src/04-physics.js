@@ -6,7 +6,7 @@ const G = 9.81;
 const S = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0, r: 0, y: 0, vy: 0, p: 0, pv: 0, q: 0, qv: 0, wh: [0, 0, 0, 0], steer: 0, thr: 0, brk: 0, hand: 0, gear: 1, rpm: 900, shiftT: 0, cool: 0, nos: 1, boost: false, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0, contact: 1, surf: 0, wrot: 0, wrotR: 0, load: 0 };
 const events = [];     // 'up' | 'down' | 'lift' | {hit}
 const interp = (t, x) => { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x < t[i][0]) return lerp(t[i - 1][1], t[i][1], (x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])); return t.at(-1)[1] * max(0, 1 - (x - t.at(-1)[0]) / 400); };
-function place(x, z, yaw, y = 0) { ground(x, z, y + .4); Object.assign(S, { x, z, yaw, vx: 0, vz: 0, r: 0, y: surf.h + .05, vy: 0, p: 0, pv: 0, q: 0, qv: 0, gear: 1, rpm: 900, steer: 0, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0 }); S.wh.fill(surf.h); S.deck = surf.deck; lampT = 0; }
+function place(x, z, yaw, y = 0) { ground(x, z, y + .4); Object.assign(S, { x, z, yaw, vx: 0, vz: 0, r: 0, y: surf.h + .05, vy: 0, p: 0, pv: 0, q: 0, qv: 0, gear: 1, rpm: 900, steer: 0, ax: 0, ay: 0, u: 0, v: 0, slipF: 0, slipR: 0, spin: 0, yf: 0, yr: 0 }); S.wh.fill(surf.h); S.deck = surf.deck; lampT = 0; }
 
 function physics(car, inp, dt) {
   const P = car.d.ph, L = P.a + P.b, W = P.m * G, sn = sin(S.yaw), cs = cos(S.yaw);
@@ -15,10 +15,10 @@ function physics(car, inp, dt) {
   let thr = inp.up, brk = inp.down;
   if (S.gear > 0 && brk > .1 && u < .7 && thr < .1) S.gear = -1; if (S.gear < 0 && thr > .1 && u > -.7) S.gear = 1; if (S.gear < 0) [thr, brk] = [brk, thr];
   if (S.thr > .55 && thr < .1 && S.rpm > P.red * .58 && S.gear > 0) events.push('lift');
-  S.thr = damp(S.thr, thr, thr > S.thr ? 9 : 16, dt); S.brk = damp(S.brk, brk, 14, dt); S.hand = damp(S.hand, inp.hand, 18, dt);
+  S.thr = damp(S.thr, thr, thr > S.thr ? 5 : 12, dt); S.brk = damp(S.brk, brk, 9, dt); S.hand = damp(S.hand, inp.hand, 18, dt);
   // speed-sensitive steering: never asks for much more than the front tyres can give
   const beta = u > 4 ? atan2(v, u) : 0, muF = P.mu * [1, .9, .6][S.surf], lim = min(P.steer, atan2(L * muF * G * (1 + spd * spd * .6 * P.cl / W), max(u * u, 1)) + .085 + .16 * S.hand);
-  const tgt = clamp(inp.steer * lim + beta * .78 * smooth(.03, .22, abs(beta)), -P.steer, P.steer); S.steer += clamp(tgt - S.steer, -2.9 * dt, 2.9 * dt) * (1 - .25 * smooth(20, 90, au)) ;
+  const tgt = clamp(inp.steer * lim + beta * .78 * smooth(.03, .22, abs(beta)), -P.steer, P.steer); S.steer += clamp(tgt - S.steer, -2.5 * dt, 2.5 * dt) * (1 - .42 * smooth(12, 70, au));
   // axle loads: static + longitudinal transfer + downforce
   const q = .6 * u * u, tr = P.m * S.ax * P.h / L, df = q * P.cl, Ff = max(W * P.b / L - tr + df * .42, W * .06) * S.contact, Fr = max(W * P.a / L + tr + df * .58, W * .06) * S.contact;
   const slipMu = [1, .92, .6][S.surf], mu = P.mu * slipMu * (S.surf < 2 ? WX.grip : 1);
@@ -40,7 +40,7 @@ function physics(car, inp, dt) {
   xf = clamp(xf, -mu * Ff * .95, capF); xr = clamp(xr, -mu * Fr * .95, capR); const lock = S.hand * clamp(u / 1.5, -1, 1); xr = lerp(xr, -mu * Fr * .5 * lock + F * .25 * (1 - P.front), S.hand);
   // lateral: Pacejka-style curve inside the friction ellipse
   const den = max(au, 3.2), af = atan2(v + P.a * S.r, den) - S.steer * (u < -1 ? -1 : 1), ar = atan2(v - P.b * S.r, den); S.slipF = af; S.slipR = ar;
-  const ell = (x, N) => sqrt(max(.16, 1 - (x / (mu * N + 1)) ** 2)), mf = a => sin(1.42 * Math.atan(9.5 * a)); const yf = -mu * Ff * mf(af) * ell(xf, Ff), yr = -mu * Fr * 1.06 * mf(ar) * ell(xr, Fr) * (1 - .56 * S.hand);
+  const ell = (x, N) => sqrt(max(.16, 1 - (x / (mu * N + 1)) ** 2)), mf = a => sin(1.42 * Math.atan(8.4 * a)); const rl = 1 - exp(-max(au, 4) * dt / .42); S.yf = lerp(S.yf || 0, -mu * Ff * mf(af) * ell(xf, Ff), rl); S.yr = lerp(S.yr || 0, -mu * Fr * 1.06 * mf(ar) * ell(xr, Fr) * (1 - .56 * S.hand), rl); const yf = S.yf, yr = S.yr;
   // nitro is direct thrust
   S.boost = inp.nitro > .5 && S.nos > .02 && S.gear > 0 && thr > .1; if (S.boost) { S.nos = max(0, S.nos - dt * .2); } else S.nos = min(1, S.nos + dt * (.035 + (abs(ar) > .14 && spd > 8 ? .1 : 0)));
   const drag = q * P.cd * sgn(u) + W * (S.surf === 2 ? .05 : .02) * clamp(u / 1.0, -1, 1), cd = cos(S.steer), sd = sin(S.steer);
@@ -54,7 +54,7 @@ function physics(car, inp, dt) {
     ground(S.x + sn * w.z + cs * w.x, S.z + cs * w.z - sn * w.x); st += surf.t; const h = S.y + w.z * S.p + w.x * S.q, o = S.wh[i]; let n = damp(o, surf.h, 45, dt); const wv = clamp((n - o) / dt, -4, 9); S.wh[i] = n;
     const f = clamp(W / 4 + P.k * (n - h) + P.c * (wv - S.vy - w.z * S.pv - w.x * S.qv), 0, W * 2.2); if (h - n < .16) on++; const ff = h - n > .2 ? 0 : f; sf += ff; sp += ff * w.z; sq += ff * w.x; });
   S.contact = damp(S.contact, on / 4, 22, dt); S.surf = st > 5 ? 2 : st > 2 ? 1 : 0;
-  S.vy += (sf / P.m - G) * dt; S.pv += (sp + P.m * S.ax * P.h * P.cp * S.contact) / (P.Iz * .85) * dt; S.qv += (sq + P.m * S.ay * P.h * P.cr * S.contact) / (P.m * .62) * dt;
+  S.vy += (sf / P.m - G) * dt; S.pv += (sp + P.m * S.ax * P.h * P.cp * 1.25 * S.contact) / (P.Iz * .85) * dt; S.qv += (sq + P.m * S.ay * P.h * P.cr * 1.3 * S.contact) / (P.m * .62) * dt;
   if (S.contact < .2) { S.pv *= 1 - .6 * dt; S.qv *= 1 - dt; } S.y += S.vy * dt; S.p = clamp(S.p + S.pv * dt, -.5, .5); S.q = clamp(S.q + S.qv * dt, -.35, .35);
   const lo = (S.wh[0] + S.wh[1] + S.wh[2] + S.wh[3]) / 4 - .11; if (S.y < lo) { S.y = lo; if (S.vy < -2) events.push({ hit: -S.vy * .5, land: 1 }); S.vy = max(S.vy, 0); }
   S.deck = surf.deck; { ground(S.x, S.z, S.y); S.deck = surf.deck; } collide(car, P);
