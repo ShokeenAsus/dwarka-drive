@@ -181,6 +181,11 @@ class Batch {
   mesh(m, { cast = false, recv = true, layer = 0, parent = scene } = {}) { if (!this.p.length) return null; const o = new THREE.Mesh(this.geo(), m); o.castShadow = cast; o.receiveShadow = recv; o.layers.set(layer); parent?.add(o); return o; }
 }
 const BOX = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), PLANE = new THREE.PlaneGeometry(1, 1).toNonIndexed();
+/* big lists of placements live in one flat array instead of a million small objects */
+class Mats { constructor() { this.a = new Float32Array(4096); this.length = 0; } push(m) { const n = this.length * 16; if (n + 16 > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a.set(m.elements, n); this.length++; } get(i, m) { return m.fromArray(this.a, i * 16); } free() { this.a = new Float32Array(16); this.length = 0; } }
+function flatTiled(geo, m, L, { colors, lod = 420, max: mxd = 1e9, size = 340, cast = false, recv = true, layer = 0 }) { const t = new Map(), A = L.a, out = []; for (let i = 0; i < L.length; i++) { const k = floor(A[i * 16 + 12] / size) * 65536 + floor(A[i * 16 + 14] / size); let q = t.get(k); if (!q) t.set(k, q = []); q.push(i); }
+  for (const ids of t.values()) { const o = new THREE.InstancedMesh(geo, m, ids.length), a = o.instanceMatrix.array; ids.forEach((i, k) => a.set(A.subarray(i * 16, i * 16 + 16), k * 16)); if (colors) ids.forEach((i, k) => { const c = colors[i]; o.setColorAt(k, c.isColor ? c : _c.set(c)); }); o.castShadow = cast; o.receiveShadow = recv; o.layers.set(layer); o.computeBoundingSphere(); const free = function () { this.array = EMPTY; }; o.instanceMatrix.onUpload(free); if (colors) o.instanceColor.onUpload(free); scene.add(o); const c = o.boundingSphere; tiles.push({ near: o, far: null, x: c.center.x, z: c.center.z, r: c.radius, lod, mxd }); c.radius = c.radius * 1.3 + 30; out.push(o); } return out; }
+const EMPTY = new Float32Array(0);
 function instanced(geo, m, mats, { cast = false, recv = true, layer = 0, colors = null } = {}) {
   const o = new THREE.InstancedMesh(geo, m, mats.length); mats.forEach((k, i) => o.setMatrixAt(i, k)); if (colors) colors.forEach((k, i) => o.setColorAt(i, _c.set(k)));
   o.castShadow = cast; o.receiveShadow = recv; o.layers.set(layer); o.computeBoundingSphere(); scene.add(o); return o;
@@ -188,6 +193,7 @@ function instanced(geo, m, mats, { cast = false, recv = true, layer = 0, colors 
 /* Same, split into 340 m tiles so off-screen tiles are culled; `far` is a cheap stand-in beyond `lod` metres */
 const tiles = []; let lodK = 1;
 function tiled(geo, m, mats, { colors, far = null, lod = 420, max: mxd = 1e9, size = 340, place = null, ...o } = {}) {
+  if (mats instanceof Mats) return flatTiled(geo, m, mats, { colors, lod, max: mxd, size, ...o });
   const t = new Map(); mats.forEach((k, i) => { const e = k.elements, key = floor(e[12] / size) + ',' + floor(e[14] / size); (t.get(key) || t.set(key, []).get(key)).push(i); }); const out = [];
   for (const ids of t.values()) { const ms = ids.map(i => mats[i]), cs = colors && ids.map(i => colors[i]), near = instanced(geo, m, ms, { ...o, colors: cs }), c = near.boundingSphere, T = { near, far: far && instanced(far, m, ms, { ...o, cast: false, colors: cs }), x: c.center.x, z: c.center.z, r: c.radius, lod, mxd }; c.radius = c.radius * 1.3 + 30; tiles.push(T); out.push(near); if (place) ids.forEach((i, k) => place(i, near, k)); } return out;
 }
