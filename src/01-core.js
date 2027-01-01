@@ -64,9 +64,9 @@ scene.fog.color.setRGB(.42, .36, .47);
 THREE.ShaderChunk.envmap_physical_pars_fragment = '#ifdef USE_ENVMAP\nvec3 okc(vec3 c){uvec3 b=floatBitsToUint(c)&0x7f800000u;return vec3(b.x==0x7f800000u?0.:c.x,b.y==0x7f800000u?0.:c.y,b.z==0x7f800000u?0.:c.z);}\n#endif\n' + THREE.ShaderChunk.envmap_physical_pars_fragment.replaceAll('return PI * envMapColor.rgb', 'return PI * okc(envMapColor.rgb)').replaceAll('return envMapColor.rgb', 'return okc(envMapColor.rgb)');
 let viewK = 1;
 const VN2 = `float gh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float gn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y);}`;
-const AGE = `{float hz=vGp.x*.81+vGp.z*.59,y=vGp.y;float up=smoothstep(.5,.9,abs(vGn.y)),st=gn(vec2(hz*2.6,y*.11+gn(vec2(hz*.7,3.))*3.)),pt=gn(vec2(hz*.33,y*.42)),sp=smoothstep(1.5+gn(vec2(hz*1.9,7.))*1.3,.05,y),fn=gn(vec2(hz*9.,y*7.));
-  float k=(1.-up)*(smoothstep(.52,.86,st)*.34+smoothstep(.5,.85,pt)*.2);diffuseColor.rgb*=1.-k*uAg;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.215,.155)*(.7+.6*fn),sp*(1.-up)*.62*uAg);
-  float pl=smoothstep(.73,.8,pt*.7+fn*.3)*(1.-up);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.41,.37),pl*.5*uAg);}`;
+const AGE = `float ad_=length(vViewPosition);if(ad_<260.){float ag=uAg*(1.-smoothstep(170.,260.,ad_));float hz=vGp.x*.81+vGp.z*.59,y=vGp.y;float up=smoothstep(.5,.9,abs(vGn.y)),st=gn(vec2(hz*2.6,y*.11+gn(vec2(hz*.7,3.))*3.)),pt=gn(vec2(hz*.33,y*.42)),sp=smoothstep(1.5+gn(vec2(hz*1.9,7.))*1.3,.05,y),fn=gn(vec2(hz*9.,y*7.));
+  float k=(1.-up)*(smoothstep(.52,.86,st)*.34+smoothstep(.5,.85,pt)*.2);diffuseColor.rgb*=1.-k*ag;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.215,.155)*(.7+.6*fn),sp*(1.-up)*.62*ag);
+  float pl=smoothstep(.73,.8,pt*.7+fn*.3)*(1.-up);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.41,.37),pl*.5*ag);}`;
 function aged(m, k = 1) { const f = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = s => { f.call(m, s); s.uniforms.uAg = { value: k }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGp,vGn;').replace('#include <fog_vertex>', `#include <fog_vertex>
 {vec4 gp=vec4(transformed,1.);vec3 gk=objectNormal;
 #ifdef USE_INSTANCING

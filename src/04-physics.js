@@ -17,7 +17,7 @@ function physics(car, inp, dt) {
   if (S.thr > .55 && thr < .1 && S.rpm > P.red * .58 && S.gear > 0) events.push('lift');
   S.thr = damp(S.thr, thr, thr > S.thr ? 5 : 12, dt); S.brk = damp(S.brk, brk, 9, dt); S.hand = damp(S.hand, inp.hand, 18, dt);
   // speed-sensitive steering: never asks for much more than the front tyres can give
-  const beta = u > 4 ? atan2(v, u) : 0, muF = P.mu * [1, .9, .6][S.surf], lim = min(P.steer, atan2(L * muF * G * (1 + spd * spd * .6 * P.cl / W), max(u * u, 1)) + .085 + .16 * S.hand);
+  const beta = u > 4 ? atan2(v, u) : 0, muF = P.mu * [1, .9, .6][S.surf], lim = min(P.steer, atan2(L * muF * G * (1 + spd * spd * .6 * P.cl / W), max(u * u, 1)) + .112 + .16 * S.hand);
   const tgt = clamp(inp.steer * lim + beta * .78 * smooth(.03, .22, abs(beta)), -P.steer, P.steer); S.steer += clamp(tgt - S.steer, -2.5 * dt, 2.5 * dt) * (1 - .42 * smooth(12, 70, au));
   // axle loads: static + longitudinal transfer + downforce
   const q = .6 * u * u, tr = P.m * S.ax * P.h / L, df = q * P.cl, Ff = max(W * P.b / L - tr + df * .42, W * .06) * S.contact, Fr = max(W * P.a / L + tr + df * .58, W * .06) * S.contact;
