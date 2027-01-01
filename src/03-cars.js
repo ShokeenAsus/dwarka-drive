@@ -45,7 +45,7 @@ function bodyFx(m, U, k) { const lit = !m.isMeshBasicMaterial; m.onBeforeCompile
   F('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if(vDm>.012){vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));normal=normalize(mix(normal,fn,clamp(vDm*6.,0.,.8)));}
   ${k === 'paint' ? 'if(vd<9.){vec3 c=floor(vLp*620.);normal=normalize(normal+(vec3(gh(c.xy+c.z),gh(c.yz+c.x+3.),gh(c.zx+c.y+7.))-.5)*.16*metalnessFactor*(1.-vd/9.));}' : ''}
-  vec3 bd_=vec3(0.);if(uWt>.05&&vd<11.&&vUn>-.35){vec3 on=abs(normalize(cross(dFdx(vLp),dFdy(vLp))));vec2 bp=on.y>max(on.x,on.z)?vLp.xz:on.x>on.z?vec2(vLp.z,vLp.y+uT*.05*uRn*step(.7,gh(vec2(floor(vLp.z*46.),2.)))):vec2(vLp.x,vLp.y+uT*.05*uRn*step(.7,gh(vec2(floor(vLp.x*46.),2.))));bd_=beads(bp)*min(1.,uWt*1.4)*(1.-smoothstep(5.,11.,vd));}`);
+  vec3 bd_=vec3(0.);if(uWt>.05&&vd<11.&&vUn>-.35&&${k === 'trim' ? 'false' : 'true'}){vec3 on=abs(normalize(cross(dFdx(vLp),dFdy(vLp))));vec2 bp=on.y>max(on.x,on.z)?vLp.xz:on.x>on.z?vec2(vLp.z,vLp.y+uT*.05*uRn*step(.7,gh(vec2(floor(vLp.z*46.),2.)))):vec2(vLp.x,vLp.y+uT*.05*uRn*step(.7,gh(vec2(floor(vLp.x*46.),2.))));bd_=beads(bp)*min(1.,uWt*1.4)*(1.-smoothstep(5.,11.,vd));}`);
   F('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=normalize(mix(clearcoatNormal,normal,clamp(vDm*9.,0.,1.))+(viewMatrix*vec4(bd_.x,bd_.y*.6,bd_.y*.6,0.)).xyz*.9*bd_.z);\n#endif\nnormal=normalize(normal+(viewMatrix*vec4(bd_.x,bd_.y*.6,bd_.y*.6,0.)).xyz*.35*bd_.z);');
   F('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat*=1.-dm_;\n#endif'); }; m.customProgramCacheKey = () => 'body2' + k; return m; }
 let mirRT, mirCam;
